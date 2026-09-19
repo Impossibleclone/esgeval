@@ -1,0 +1,8 @@
+# Foundry
+out/
+cache/
+lib/
+broadcast/
+# Local
+deploy-address.txt
+.env

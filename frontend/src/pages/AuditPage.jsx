@@ -1,0 +1,366 @@
+import { useState, useEffect } from 'react';
+import axios from 'axios';
+import { BrowserProvider } from 'ethers';
+import {
+  ShieldCheck, FileSearch, ExternalLink, Loader2, CheckCircle2, ChevronDown,
+  ChevronUp, TrendingUp, Wallet, RefreshCw, Gauge, AlertTriangle, Inbox,
+} from 'lucide-react';
+import { PageHeader, ScorePill, ShortAddress, StatCard } from '../components/ui';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs';
+
+const KPI_LABELS = {
+  carbon_emissions: ['Carbon Emissions', 'tCO₂e'],
+  energy_consumption: ['Energy Consumption', 'MWh'],
+  water_usage: ['Water Usage', 'm³'],
+  board_diversity_percentage: ['Board Diversity', '%'],
+};
+
+function MetricRow({ label, value, unit }) {
+  return (
+    <div className="flex items-center justify-between py-1.5">
+      <span className="text-xs text-slate-500">{label}</span>
+      <span className="text-xs font-medium text-slate-800">
+        {typeof value === 'number' ? value.toLocaleString() : value}{' '}
+        <span className="text-slate-400">{unit}</span>
+      </span>
+    </div>
+  );
+}
+
+function BenchmarkRow({ kpiKey, kpi }) {
+  const [label, unit] = KPI_LABELS[kpiKey] || [kpiKey, ''];
+  const bench = kpi.benchmark;
+  const percentile = kpi.pillar_percentile;
+  return (
+    <div className="border-t border-slate-100 py-2 first:border-t-0">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-slate-700">
+          {label} <span className="text-[10px] text-slate-400">({unit})</span>
+        </span>
+        <span className="text-xs font-bold text-slate-900">
+          {kpi.implied_score} <span className="text-[10px] font-normal text-slate-400">/100</span>
+        </span>
+      </div>
+      <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+        {percentile !== null && percentile !== undefined ? (
+          <>Beats industry in <span className="font-semibold text-slate-600">{percentile}%</span> of benchmark records</>
+        ) : (
+          <>Deterministic quality score</>
+        )}
+        {bench && (
+          <> · Industry (n={bench.n}): p50 <span className="font-semibold text-slate-600">{Math.round((bench.p50 ?? 0) * 100)}</span>, p75 <span className="font-semibold text-slate-600">{Math.round((bench.p75 ?? 0) * 100)}</span>, p90 <span className="font-semibold text-slate-600">{Math.round((bench.p90 ?? 0) * 100)}</span></>
+        )}
+      </p>
+    </div>
+  );
+}
+
+function ReportRow({ report, onApprove, signingId }) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <>
+      <tr className="group transition-colors hover:bg-slate-50/70">
+        <td className="px-6 py-4">
+          <span className="text-sm font-semibold text-slate-900">{report.company_id}</span>
+        </td>
+        <td className="px-6 py-4">
+          {report.cid ? (
+            <a
+              href={`${PINATA_GATEWAY}/${report.cid}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-mono text-xs text-emerald-700 hover:text-emerald-600"
+              title={report.cid}
+            >
+              {report.cid.substring(0, 14)}…
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          ) : (
+            <span className="text-xs text-slate-400">—</span>
+          )}
+        </td>
+        <td className="px-6 py-4">
+          <ScorePill score={report.provisional_score} />
+        </td>
+        <td className="px-6 py-4 text-xs text-slate-500">
+          {report.timestamp ? new Date(report.timestamp).toLocaleString() : '—'}
+        </td>
+        <td className="px-6 py-4 text-right">
+          <div className="flex items-center justify-end gap-2">
+            <button
+              onClick={() => setExpanded(!expanded)}
+              className="btn-secondary !px-3 !py-1.5 !text-xs"
+            >
+              {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              Details
+            </button>
+            <button
+              onClick={() => onApprove(report)}
+              disabled={signingId === report.id}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {signingId === report.id ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <ShieldCheck className="h-3.5 w-3.5" />
+              )}
+              {signingId === report.id ? 'Signing…' : 'Approve, Sign & Commit'}
+            </button>
+          </div>
+        </td>
+      </tr>
+      {expanded && report.metrics && (
+        <tr>
+          <td colSpan="5" className="bg-slate-50/80 px-6 py-5">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <div>
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-slate-400">
+                  Extracted metrics
+                </p>
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-white px-4 py-2">
+                  <MetricRow label="Carbon Emissions" value={report.metrics.carbon_emissions} unit="tCO₂e" />
+                  <MetricRow label="Energy Consumption" value={report.metrics.energy_consumption} unit="MWh" />
+                  <MetricRow label="Water Usage" value={report.metrics.water_usage} unit="m³" />
+                  <MetricRow label="Board Diversity" value={report.metrics.board_diversity_percentage} unit="%" />
+                </div>
+              </div>
+              {report.score_breakdown?.kpis ? (
+                <div>
+                  <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-slate-400">
+                    <TrendingUp className="h-3.5 w-3.5 text-emerald-500" /> Benchmark analysis
+                  </p>
+                  <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-2">
+                    {Object.entries(report.score_breakdown.kpis).map(([key, kpi]) => (
+                      <BenchmarkRow key={key} kpiKey={key} kpi={kpi} />
+                    ))}
+                  </div>
+                  <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+                    {report.score_breakdown.benchmark_used
+                      ? 'Final score blends deterministic KPI quality (70%) with an industry-relative index (30%) from the S&P 500 ESG dataset.'
+                      : 'Benchmark workbook unavailable — scores use the deterministic implied-quality curve only.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="flex items-center justify-center rounded-xl border border-dashed border-slate-200 p-6 text-xs text-slate-400">
+                  No benchmark breakdown available
+                </div>
+              )}
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+export default function AuditPage() {
+  const [reports, setReports] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [signingId, setSigningId] = useState(null);
+  const [successMsg, setSuccessMsg] = useState('');
+  const [wallet, setWallet] = useState(null);
+
+  const fetchReports = async () => {
+    try {
+      setLoading(true);
+      const res = await axios.get(`${API_URL}/reports`);
+      setReports(res.data);
+    } catch (error) {
+      console.error('Failed to fetch reports:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchReports();
+  }, []);
+
+  const connectWallet = async () => {
+    if (!window.ethereum) {
+      alert('Please install the MetaMask browser extension to audit reports.');
+      return null;
+    }
+    try {
+      const provider = new BrowserProvider(window.ethereum);
+      await provider.send('eth_requestAccounts', []);
+      const signer = await provider.getSigner();
+      const address = await signer.getAddress();
+      setWallet(address);
+      return address;
+    } catch (error) {
+      console.error('Wallet connect failed:', error);
+      return null;
+    }
+  };
+
+  const handleApprove = async (report) => {
+    if (!window.ethereum) {
+      alert('Please install MetaMask to audit reports.');
+      return;
+    }
+
+    try {
+      setSigningId(report.id);
+      setSuccessMsg('');
+
+      let address = wallet;
+      if (!address) {
+        address = await connectWallet();
+        if (!address) return;
+      }
+
+      const provider = new BrowserProvider(window.ethereum);
+      const signer = await provider.getSigner();
+
+      const message = [
+        'ESG Audit Approval',
+        `Report ID: ${report.id}`,
+        `Company: ${report.company_id}`,
+        `Score: ${report.provisional_score}`,
+        `CID: ${report.cid}`,
+      ].join('\n');
+
+      const signature = await signer.signMessage(message);
+
+      const res = await axios.post(`${API_URL}/audit/approve`, {
+        report_id: report.id,
+        auditor_address: address,
+        signature,
+      });
+
+      const { tx_hash, onchain } = res.data;
+      const short = `${address.substring(0, 6)}…${address.substring(address.length - 4)}`;
+      setSuccessMsg(
+        onchain
+          ? `Report #${report.id} verified by ${short} and committed to Polygon Amoy (${tx_hash.substring(0, 18)}…)`
+          : `Report #${report.id} verified by ${short} (chain commit pending — configure Alchemy/contract keys)`
+      );
+      fetchReports();
+    } catch (error) {
+      console.error('Signing failed:', error);
+      if (error.code !== 'ACTION_REJECTED') {
+        alert('Signing or approval failed. Check console for details.');
+      }
+    } finally {
+      setSigningId(null);
+    }
+  };
+
+  const avgScore = reports.length
+    ? Math.round(reports.reduce((sum, r) => sum + (r.provisional_score ?? 0), 0) / reports.length)
+    : 0;
+  const flagged = reports.filter((r) => (r.provisional_score ?? 100) < 40).length;
+
+  if (loading) {
+    return (
+      <div className="flex h-64 flex-col items-center justify-center text-slate-400">
+        <Loader2 className="mb-3 h-8 w-8 animate-spin" />
+        <p className="text-sm">Loading reports…</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        icon={ShieldCheck}
+        title="Audit Dashboard"
+        description="Review AI-extracted scores, sign with MetaMask, and commit the verdict to Polygon Amoy."
+        actions={
+          <button onClick={fetchReports} className="btn-secondary">
+            <RefreshCw className="h-4 w-4" /> Refresh
+          </button>
+        }
+      />
+
+      {/* Stats */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard icon={Inbox} label="Awaiting audit" value={reports.length} sub="Reports in the review queue" iconClass="bg-emerald-50 text-emerald-600" />
+        <StatCard icon={Gauge} label="Avg provisional score" value={avgScore} sub="0 – 100 blended score" iconClass="bg-indigo-50 text-indigo-600" />
+        <StatCard icon={AlertTriangle} label="Flagged for review" value={flagged} sub="Reports scoring below 40" iconClass="bg-red-50 text-red-600" />
+      </div>
+
+      {/* Wallet */}
+      <div className="card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-4">
+          <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${wallet ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-500'}`}>
+            <Wallet className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-slate-900">
+              {wallet ? 'Auditor wallet connected' : 'Connect your MetaMask wallet'}
+            </p>
+            <p className="text-xs text-slate-500">
+              {wallet ? (
+                <>
+                  <ShortAddress address={wallet} className="text-emerald-700" /> — your signature anchors every approval.
+                </>
+              ) : (
+                'Approvals are signed here and verified on-chain via EIP-191 signature recovery.'
+              )}
+            </p>
+          </div>
+        </div>
+        {wallet ? (
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> Connected
+          </span>
+        ) : (
+          <button onClick={connectWallet} className="btn-primary shrink-0">
+            <Wallet className="h-4 w-4" /> Connect wallet
+          </button>
+        )}
+      </div>
+
+      {/* Success banner */}
+      {successMsg && (
+        <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 animate-[fade-up_0.3s_ease-out]">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
+          <p className="text-sm font-medium text-emerald-700">{successMsg}</p>
+        </div>
+      )}
+
+      {/* Table / empty state */}
+      {reports.length === 0 ? (
+        <div className="card flex flex-col items-center px-6 py-16 text-center">
+          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+            <FileSearch className="h-7 w-7" />
+          </div>
+          <h3 className="text-lg font-bold text-slate-900">No reports awaiting audit</h3>
+          <p className="mt-1 max-w-sm text-sm text-slate-500">
+            Upload a sustainability report on the Ingestion page — it will appear here ready for review.
+          </p>
+          <a href="/" className="btn-primary mt-5">Go to Report Ingestion</a>
+        </div>
+      ) : (
+        <div className="card overflow-hidden">
+          <table className="min-w-full divide-y divide-slate-100">
+            <thead className="bg-slate-50/80">
+              <tr>
+                <th className="px-6 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Company</th>
+                <th className="px-6 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">IPFS CID</th>
+                <th className="px-6 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Score</th>
+                <th className="px-6 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Submitted</th>
+                <th className="px-6 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-400">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {reports.map((report) => (
+                <ReportRow
+                  key={report.id}
+                  report={report}
+                  onApprove={handleApprove}
+                  signingId={signingId}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
