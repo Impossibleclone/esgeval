@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { Leaf, UploadCloud, ShieldCheck, Globe, Boxes, HardDrive, Wifi, WifiOff } from 'lucide-react';
+import { Leaf, UploadCloud, ClipboardCheck, ShieldCheck, Globe, Boxes, HardDrive, Wifi, WifiOff } from 'lucide-react';
 import axios from 'axios';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 const navItems = [
   { to: '/', icon: UploadCloud, label: 'Report Ingestion' },
+  { to: '/forms', icon: ClipboardCheck, label: 'Structured Entry' },
   { to: '/audit', icon: ShieldCheck, label: 'Audit Dashboard' },
   { to: '/history', icon: Globe, label: 'Public Ledger' },
 ];

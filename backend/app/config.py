@@ -1,0 +1,76 @@
+"""Application configuration, sourced from environment variables.
+
+Values are read from the process environment (set by docker-compose `env_file`,
+or by the shell) and overlaid on top of a best-effort load of ``backend/.env``
+for local development. Every value has a sensible default so the app boots even
+when a capability is not yet configured (the affected feature degrades
+gracefully).
+"""
+
+import os
+from functools import lru_cache
+from pathlib import Path
+
+
+def _load_dotenv_best_effort() -> None:
+    """Load backend/.env for local runs; docker env_file takes precedence."""
+    try:
+        from dotenv import load_dotenv
+
+        env_path = Path(__file__).resolve().parent.parent / ".env"
+        if env_path.exists():
+            load_dotenv(env_path, override=False)
+    except Exception:  # pragma: no cover - best effort only
+        pass
+
+
+_load_dotenv_best_effort()
+
+
+class Settings:
+    """Runtime settings for the whole application."""
+
+    def __init__(self) -> None:
+        # --- Phase 1: IPFS / Pinata ---
+        self.pinata_api_key: str = os.getenv("PINATA_API_KEY", "")
+        self.pinata_secret_api_key: str = os.getenv("PINATA_SECRET_API_KEY", "")
+
+        # --- Phase 2: Groq AI extraction ---
+        self.groq_api_key: str = os.getenv("GROQ_API_KEY", "")
+        # Llama3-70B was decommissioned by Groq; default to the current 70B+ open model.
+        self.groq_model: str = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+
+        # --- Database ---
+        self.database_url: str = os.getenv(
+            "DATABASE_URL",
+            "postgresql://esg_user:esg_password@db:5432/esg_eval_db",
+        )
+
+        # --- Benchmark workbook (esg.xlsx copy, read by the scoring engine) ---
+        self.benchmark_xlsx: str = os.getenv("BENCHMARK_XLSX", "/app/esg_benchmarks.xlsx")
+
+        # --- Phase 4/5: Web3 / Polygon Amoy ---
+        self.alchemy_rpc_url: str = os.getenv("ALCHEMY_RPC_URL", "")
+        self.contract_address: str = os.getenv("CONTRACT_ADDRESS", "")
+        self.chain_private_key: str = os.getenv("CHAIN_PRIVATE_KEY", "")
+
+    # Convenience capability flags (used by /health).
+    @property
+    def pinata_configured(self) -> bool:
+        return bool(self.pinata_api_key and self.pinata_secret_api_key)
+
+    @property
+    def groq_configured(self) -> bool:
+        return bool(self.groq_api_key)
+
+    @property
+    def chain_configured(self) -> bool:
+        return bool(self.alchemy_rpc_url and self.contract_address)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

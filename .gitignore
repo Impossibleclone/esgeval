@@ -18,3 +18,6 @@ dist/
 # Local artifacts
 /tmp/
 *.log
+.pytest_cache/
+.coverage
+htmlcov/

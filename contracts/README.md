@@ -60,11 +60,11 @@ CHAIN_PRIVATE_KEY=<deployer-private-key-hex-without-0x>
 
 ## ABI for the backend
 
-The backend reads `backend/esg_registry_abi.json`. After `forge build`,
+The backend reads `backend/app/contracts/esg_registry_abi.json`. After `forge build`,
 regenerate it from the build artifact:
 
 ```bash
-forge inspect src/ESGRegistry.sol:ESGRegistry abi > ../backend/esg_registry_abi.json
+forge inspect src/ESGRegistry.sol:ESGRegistry abi > ../backend/app/contracts/esg_registry_abi.json
 ```
 
 ## Note

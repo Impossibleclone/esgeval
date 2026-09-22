@@ -67,7 +67,7 @@ at the repo root as `esg.xlsx`; the workbook's original had a malformed date in
 its core properties) holds the Refinitiv/LSEG S&P 500 ESG dataset (2010–2022,
 per company/year).
 
-The deterministic engine in `backend/scoring.py`:
+The deterministic engine in `backend/app/services/scoring.py`:
 1. Maps each AI-extracted physical KPI to an *implied* 0–100 quality score via
    documented piecewise curves (`KPI_CONFIG`).
 2. Computes `implied_final` = weighted average (weights 35/25/20/20).
@@ -94,7 +94,7 @@ After deploying, copy the address into `backend/.env` as `CONTRACT_ADDRESS` and
 refresh the backend ABI if the contract changes:
 
 ```bash
-forge inspect src/ESGRegistry.sol:ESGRegistry abi --json > ../backend/esg_registry_abi.json
+forge inspect src/ESGRegistry.sol:ESGRegistry abi --json > ../backend/app/contracts/esg_registry_abi.json
 ```
 
 `ESGRegistry.sol` stores per-company append-only records
