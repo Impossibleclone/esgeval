@@ -62,7 +62,7 @@
 - Production-style backend package layout + `source` column migration + pytest suite.
 - **Form-based structured input** (SME path) — backend endpoint + frontend page, staged.
 
-## 6. Gaps & recommended next steps
+## 6. Gaps & next steps
 
 1. **Third-party ingestion API** — `POST /api/submit` (JSON/CSV from ERP/HR) + API-key authentication. *(whitepaper §5.1, §6)*
 2. **Real chain enablement** — deploy `ESGRegistry` to Amoy, set the three keys above. *(turns workflow steps 4 & 7 green)*
