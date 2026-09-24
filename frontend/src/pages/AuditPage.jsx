@@ -6,16 +6,10 @@ import {
   ChevronUp, TrendingUp, Wallet, RefreshCw, Gauge, AlertTriangle, Inbox,
 } from 'lucide-react';
 import { PageHeader, ScorePill, ShortAddress, StatCard } from '../components/ui';
+import { kpiMeta, kpiGroups } from '../data/kpis';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs';
-
-const KPI_LABELS = {
-  carbon_emissions: ['Carbon Emissions', 'tCO₂e'],
-  energy_consumption: ['Energy Consumption', 'MWh'],
-  water_usage: ['Water Usage', 'm³'],
-  board_diversity_percentage: ['Board Diversity', '%'],
-};
 
 function MetricRow({ label, value, unit }) {
   return (
@@ -30,14 +24,19 @@ function MetricRow({ label, value, unit }) {
 }
 
 function BenchmarkRow({ kpiKey, kpi }) {
-  const [label, unit] = KPI_LABELS[kpiKey] || [kpiKey, ''];
+  const meta = kpiMeta(kpiKey);
+  const label = meta ? meta.label : kpiKey;
+  const unit = meta ? meta.unit : '';
+  const Icon = meta ? meta.icon : null;
   const bench = kpi.benchmark;
   const percentile = kpi.pillar_percentile;
   return (
     <div className="border-t border-slate-100 py-2 first:border-t-0">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-slate-700">
-          {label} <span className="text-[10px] text-slate-400">({unit})</span>
+        <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-700">
+          {Icon && <Icon className="h-3.5 w-3.5 shrink-0 text-slate-400" />}
+          <span className="truncate">{label}</span>{' '}
+          <span className="text-[10px] text-slate-400">({unit})</span>
         </span>
         <span className="text-xs font-bold text-slate-900">
           {kpi.implied_score} <span className="text-[10px] font-normal text-slate-400">/100</span>
@@ -115,16 +114,32 @@ function ReportRow({ report, onApprove, signingId }) {
       {expanded && report.metrics && (
         <tr>
           <td colSpan="5" className="bg-slate-50/80 px-6 py-5">
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="space-y-5">
               <div>
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-slate-400">
-                  Extracted metrics
+                  Extracted metrics · {Object.keys(report.metrics).length}
                 </p>
-                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-white px-4 py-2">
-                  <MetricRow label="Carbon Emissions" value={report.metrics.carbon_emissions} unit="tCO₂e" />
-                  <MetricRow label="Energy Consumption" value={report.metrics.energy_consumption} unit="MWh" />
-                  <MetricRow label="Water Usage" value={report.metrics.water_usage} unit="m³" />
-                  <MetricRow label="Board Diversity" value={report.metrics.board_diversity_percentage} unit="%" />
+                <div className="space-y-4">
+                  {kpiGroups(Object.keys(report.metrics)).map(({ pillar, meta: PMeta, keys }) => (
+                    <div key={pillar}>
+                      <p className={`mb-1.5 inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[10px] font-bold ${PMeta.chip}`}>
+                        <PMeta.icon className="h-3 w-3" /> {PMeta.label}
+                      </p>
+                      <div className="grid grid-cols-1 divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-white px-4 py-2 sm:grid-cols-2 sm:divide-y-0 sm:gap-x-8">
+                        {keys.map((key) => {
+                          const meta = kpiMeta(key);
+                          return (
+                            <MetricRow
+                              key={key}
+                              label={meta ? meta.label : key}
+                              value={report.metrics[key]}
+                              unit={meta ? meta.unit : ''}
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
               {report.score_breakdown?.kpis ? (
@@ -132,7 +147,7 @@ function ReportRow({ report, onApprove, signingId }) {
                   <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-slate-400">
                     <TrendingUp className="h-3.5 w-3.5 text-emerald-500" /> Benchmark analysis
                   </p>
-                  <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-2">
+                  <div className="grid grid-cols-1 gap-x-8 rounded-xl border border-slate-200/80 bg-white px-4 py-2 lg:grid-cols-2">
                     {Object.entries(report.score_breakdown.kpis).map(([key, kpi]) => (
                       <BenchmarkRow key={key} kpiKey={key} kpi={kpi} />
                     ))}

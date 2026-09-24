@@ -2,17 +2,19 @@
 Deterministic Scoring Engine
 ============================
 
-Compares AI-extracted ESG KPIs against industry benchmarks loaded from
-`esg_benchmarks.xlsx` (Refinitiv / LSEG S&P 500 ESG dataset).
+Compares AI-extracted ESG KPIs (the full 39-KPI E/S/G registry) against
+industry benchmarks loaded from `esg_benchmarks.xlsx` (Refinitiv / LSEG
+S&P 500 ESG dataset).
 
 Pipeline:
-  1. For each AI-extracted KPI, map the physical value to an *implied* 0-100
+  1. For each extracted KPI, map the physical value to an *implied* 0-100
      quality score using a deterministic, documented piecewise curve.
-  2. `implied_final` = weighted average of the implied scores (weights in
-     KPI_CONFIG, summing to 1.0).
-  3. `industry_index` = percentile rank of `implied_final / 100` against the
+  2. `implied_final` = weighted average of the implied scores. Pillars carry
+     fixed weights (E 40% / S 30% / G 30%) and KPIs are weighted equally
+     within their pillar (see kpi_registry.kpi_weight).
+  3. `pct_rank` = percentile rank of `implied_final / 100` against the
      industry cohort's overall ESG SCORE distribution from the workbook.
-  4. final score = round(0.7 * implied_final + 0.3 * industry_index).
+  4. final score = round(0.7 * implied_final + 0.3 * pct_rank).
 
 The 70/30 blend keeps the score anchored in the deterministic KPI curves while
 still expressing the report's performance relative to the real industry
@@ -24,45 +26,26 @@ import os
 
 import pandas as pd
 
+from app.services.kpi_registry import KPIS, kpi_weight
+
 # Blend weights: deterministic implied quality vs industry-relative index.
 IMPLIED_WEIGHT = 0.7
 INDUSTRY_WEIGHT = 0.3
 
-# Each KPI maps to a Refinitiv pillar column in the benchmark workbook.
-# "bins" define the deterministic piecewise implied-score curve (0-100) for the
-# physical values the AI extracts.
+# KPI configuration derived from the registry (single source of truth).
 KPI_CONFIG = [
     {
-        "key": "carbon_emissions",
-        "weight": 0.35,
-        "benchmark_col": "Emissions Score",
-        "lower_is_better": True,
-        "bins": [(5000, 95), (10000, 85), (20000, 75), (50000, 60), (100000, 45), (float("inf"), 25)],
-    },
-    {
-        "key": "energy_consumption",
-        "weight": 0.25,
-        "benchmark_col": "Resource Use Score",
-        "lower_is_better": True,
-        "bins": [(10000, 95), (25000, 85), (50000, 75), (100000, 60), (200000, 45), (float("inf"), 25)],
-    },
-    {
-        "key": "water_usage",
-        "weight": 0.20,
-        "benchmark_col": "Resource Use Score",
-        "lower_is_better": True,
-        "bins": [(10000, 95), (25000, 85), (50000, 70), (100000, 55), (250000, 40), (float("inf"), 20)],
-    },
-    {
-        "key": "board_diversity_percentage",
-        "weight": 0.20,
-        "benchmark_col": "Workforce /Diversity and Opportunity (Inactive)",
-        "lower_is_better": False,
-        "bins": [(40, 95), (30, 85), (20, 70), (15, 55), (10, 40), (0, 20)],
-    },
+        "key": k["key"],
+        "weight": kpi_weight(k),
+        "pillar": k["pillar"],
+        "benchmark_col": k["benchmark_col"],
+        "lower_is_better": k["lower_is_better"],
+        "bins": k["bins"],
+    }
+    for k in KPIS
 ]
 
-# Column used for the overall industry-relative index.
+# Public/ADR overview column used for the industry-relative index.
 OVERALL_SCORE_COL = "ESG SCORE"
 
 _benchmark_stats_cache = None
@@ -89,7 +72,7 @@ def load_benchmarks(benchmark_xlsx: str):
             df = pd.read_excel(benchmark_xlsx)
             for cfg in KPI_CONFIG:
                 col = cfg["benchmark_col"]
-                if col in df.columns:
+                if col and col in df.columns:
                     series = pd.to_numeric(df[col], errors="coerce").dropna()
                     if len(series):
                         stats[col] = {
@@ -163,8 +146,8 @@ def calculate_score(metrics: dict, benchmark_xlsx: str = "/app/esg_benchmarks.xl
     """
     Deterministic scoring engine entry point.
 
-    Returns {"final_score": int, "implied_final": int, "industry_index": int,
-             "kpis": {...}, "benchmark_used": bool}
+    Returns {"final_score": int, "implied_final": int, "pct_rank": int,
+             "kpis": {...}, "pillar_scores": {...}, "benchmark_used": bool}
     """
     bench_stats = load_benchmarks(benchmark_xlsx)
     benchmark_used = bool(bench_stats)
@@ -180,7 +163,7 @@ def calculate_score(metrics: dict, benchmark_xlsx: str = "/app/esg_benchmarks.xl
         value = float(metrics.get(key, 0) or 0)
 
         impl = implied_score(value, cfg["bins"], lower_is_better=cfg["lower_is_better"])
-        ref = bench_stats.get(cfg["benchmark_col"])
+        ref = bench_stats.get(cfg["benchmark_col"]) if cfg["benchmark_col"] else None
         if ref is not None:
             pillar_percentile = round(percentile_rank(impl / 100.0, ref["_series"]))
         else:
@@ -190,6 +173,7 @@ def calculate_score(metrics: dict, benchmark_xlsx: str = "/app/esg_benchmarks.xl
             "value": value,
             "implied_score": round(impl),
             "weight": weight,
+            "pillar": cfg["pillar"],
             "benchmark_column": cfg["benchmark_col"],
             "pillar_percentile": pillar_percentile,
             "benchmark": _bench_line(ref),
@@ -199,7 +183,19 @@ def calculate_score(metrics: dict, benchmark_xlsx: str = "/app/esg_benchmarks.xl
 
     implied_final = 0 if used_weight == 0 else round(implied_total / used_weight)
 
-    # 3. Industry-relative index (percentile against the cohort's ESG SCORE).
+    # 2. Per-pillar weighted averages (same implied scale, for the dashboard).
+    pillar_scores = {}
+    for pillar in ("E", "S", "G"):
+        pillar_kpis = [v for k, v in kpi_scores.items() if v["pillar"] == pillar]
+        if pillar_kpis:
+            total_w = sum(v["weight"] for v in pillar_kpis)
+            pillar_scores[pillar] = round(
+                sum(v["weight"] * v["implied_score"] for v in pillar_kpis) / total_w
+            )
+        else:
+            pillar_scores[pillar] = None
+
+    # 3. Industry-relative percentile (against the cohort's ESG SCORE).
     overall = bench_stats.get(OVERALL_SCORE_COL)
     if overall is not None:
         industry_index = round(percentile_rank(implied_final / 100.0, overall["_series"]))
@@ -215,6 +211,7 @@ def calculate_score(metrics: dict, benchmark_xlsx: str = "/app/esg_benchmarks.xl
         "implied_final": implied_final,
         "industry_index": industry_index,
         "kpis": kpi_scores,
+        "pillar_scores": pillar_scores,
         "benchmark_used": benchmark_used,
         "blend": {"implied_weight": IMPLIED_WEIGHT, "industry_weight": INDUSTRY_WEIGHT},
     }

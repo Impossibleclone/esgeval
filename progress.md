@@ -9,8 +9,8 @@
 
 | Area | Status |
 |---|---|
-| Data ingestion | ~60% — PDF upload ✅ · CSV/telemetry ❌ · structured forms ✅ (new) · third-party API ❌ |
-| AI analysis layer | ~95% — LLM KPI extraction + deterministic benchmark scoring with explanations |
+| Data ingestion | ~75% — PDF upload ✅ · CSV/telemetry ❌ · structured forms ✅ (new) · third-party API ❌ |
+| AI analysis layer | ~95% — full **39-KPI E/S/G** LLM extraction + deterministic benchmark scoring with pillar breakdown |
 | Blockchain layer | ~80% — contract, ABI, commit/read logic built; live commits need keys (see §4) |
 | Frontend dashboards | ~85% — Company (ingestion), Auditor, Investor/Regulator (public ledger) |
 | Governance & trust | ~70% — oracle-gated MetaMask approvals ✅ · RBAC/DAO (future per whitepaper) |
@@ -20,11 +20,12 @@
 ## 2. Verified working (tested live)
 
 - `docker compose up` — 3 services healthy (`/health` = ok, db connected, IPFS+Groq configured).
-- **PDF path:** upload → Pinata pin → AI extraction → score → audit queue. Sample report scored with `benchmark_used: true`.
-- **Form path (new):** `POST /submit_form` → structured JSON pinned to IPFS (proof-of-existence, verified on gateway) → same scoring engine → audit queue. Bad payloads rejected (`422`).
+- **PDF path:** upload → Pinata pin → AI extraction → score → audit queue. Sample NOVA report (full E/S/G) scored 67 with all 3 pillars and `benchmark_used: true`.
+- **Full E/S/G KPI set:** the extraction schema, scoring engine, structured form and `/kpis` API now share a single 39-KPI registry (E 40% · S 30% · G 30%), generated in `backend/app/services/kpi_registry.py`. Deterministic per-KPI curves cover absolute values, percentages and counts; missing metrics degrade to 0.
+- **Form path (new):** `POST /submit_form` → structured JSON pinned to IPFS (proof-of-existence, verified on gateway) → same scoring engine → audit queue. Partial payloads accepted (missing KPIs = 0); bad values rejected (`422`).
 - **Audit path:** auditor MetaMask-signs; server verifies EIP-191 signature before finalizing; invalid signatures rejected `401`. Live commits `tx_hash` when chain keys configured (else graceful `onchain: false`).
 - **Public ledger:** `GET /history/{company}` reads on-chain via Alchemy, falls back to DB.
-- **Codebase:** restructured to standard FastAPI package (`backend/app/{api,services,models,schemas,config,database}`); self-healing DB migrations; pytest suite 8/8 green.
+- **Codebase:** restructured to standard FastAPI package (`backend/app/{api,services,models,schemas,config,database}`); self-healing DB migrations; pytest suite 11/11 green.
 
 ## 3. Whitepaper coverage
 
@@ -60,7 +61,8 @@
 - Deterministic, auditable scoring engine blended with S&P 500 ESG benchmarks (`esg.xlsx`).
 - EIP-191 signature-verified auditor approval; `ESGRegistry` smart contract + tests + deploy script.
 - Production-style backend package layout + `source` column migration + pytest suite.
-- **Form-based structured input** (SME path) — backend endpoint + frontend page, staged.
+- **Form-based structured input** (SME path) — backend endpoint + frontend page.
+- **Expanded 39-KPI E/S/G extraction** (2026-09-24) — single source-of-truth KPI registry drives the LLM schema, the scoring engine, `GET /kpis` and all three frontend pages (upload, form, audit); sample report regenerated as a full E/S/G document.
 
 ## 6. Gaps & next steps
 
@@ -73,4 +75,4 @@
 
 ## 7. Demo data (current runtime DB)
 
-Reports in the audit queue: NOVA (#1, 61), SMPL (#2), MYCOMPANY (#3), RCHK2 (#4), FYP (#5), EVERGREEN (#6, form submission). At least one report has completed the approved/verified flow via MetaMask.
+Reports in the audit queue: NOVA (#1, 61), SMPL (#2), MYCOMPANY (#3), RCHK2 (#4), FYP (#5), EVERGREEN (#6, form), NOVA39 (#7, full E/S/G sample PDF, 67), FYP39 (#8, 39-KPI form demo, 43). At least one report has completed the approved/verified flow via MetaMask. Legacy rows (#1–6) still display via the frontend's legacy key aliases.

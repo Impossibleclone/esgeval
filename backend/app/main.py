@@ -6,7 +6,7 @@ Run with: ``uvicorn app.main:app --host 0.0.0.0 --port 8000``
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import audit, health, history, reports, submissions
+from app.api import audit, health, history, kpis, reports, submissions
 from app.database import init_db
 
 
@@ -32,6 +32,7 @@ app.add_middleware(
 )
 
 app.include_router(health.router)
+app.include_router(kpis.router)
 app.include_router(reports.router)
 app.include_router(submissions.router)
 app.include_router(audit.router)

@@ -2,30 +2,22 @@ import { useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 import {
-  FileUp, Zap, Droplet, Users, Cloud, AlertCircle, Loader2, ArrowRight,
-  Sparkles, ChartBar, Fingerprint, Database,
+  FileUp, Cloud, AlertCircle, Loader2, ArrowRight,
+  Sparkles, ChartBar, Fingerprint, Database, Layers,
 } from 'lucide-react';
 import { PageHeader, ScoreRing, scoreTone } from '../components/ui';
+import { kpiGroups, kpiMeta, iconCls, PILLAR_META } from '../data/kpis';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs';
 
 const PIPELINE = [
   { icon: Cloud, title: 'Pin to IPFS', desc: 'The report PDF is content-addressed and pinned via Pinata to a permanent IPFS CID.' },
-  { icon: Sparkles, title: 'AI Extraction', desc: 'A Groq-hosted LLM reads the document and extracts carbon, energy, water and governance KPIs.' },
-  { icon: ChartBar, title: 'Benchmark Scoring', desc: 'A deterministic engine blends KPI quality with S&P 500 ESG industry percentiles.' },
+  { icon: Sparkles, title: 'AI Extraction', desc: 'A Groq-hosted LLM reads the document and extracts all 39 ESG KPIs across the Environmental, Social and Governance pillars.' },
+  { icon: ChartBar, title: 'Benchmark Scoring', desc: 'A deterministic engine blends KPI quality with S&P 500 ESG industry percentiles (E 40% · S 30% · G 30%).' },
   { icon: Fingerprint, title: 'Auditor Signature', desc: 'An auditor approves and signs the verdict with MetaMask — verified server-side by EIP-191.' },
   { icon: Database, title: 'Immutable Commit', desc: 'CID, score and auditor are append-only on the ESGRegistry contract, public to anyone.' },
 ];
-
-const METRIC_META = {
-  carbon_emissions: { icon: Cloud, label: 'Carbon Emissions', unit: 'tCO₂e', cls: 'bg-slate-100 text-slate-600' },
-  energy_consumption: { icon: Zap, label: 'Energy Consumption', unit: 'MWh', cls: 'bg-amber-50 text-amber-600' },
-  water_usage: { icon: Droplet, label: 'Water Usage', unit: 'm³', cls: 'bg-sky-50 text-sky-600' },
-  board_diversity_percentage: { icon: Users, label: 'Board Diversity', unit: '%', cls: 'bg-violet-50 text-violet-600' },
-};
-
-const METRIC_ORDER = ['carbon_emissions', 'energy_consumption', 'water_usage', 'board_diversity_percentage'];
 
 export default function UploadPage() {
   const [file, setFile] = useState(null);
@@ -38,7 +30,7 @@ export default function UploadPage() {
     e.preventDefault();
     e.stopPropagation();
     if (e.type === 'dragenter' || e.type === 'dragover') setDragActive(true);
-    else if (e.type === 'dragleave') setDragActive(false);
+    else setDragActive(false);
   };
 
   const handleDrop = (e) => {
@@ -72,13 +64,15 @@ export default function UploadPage() {
   };
 
   const scoreToneClasses = result ? scoreTone(result.provisional_score).text : '';
+  const metricKeys = result ? Object.keys(result.metrics || {}) : [];
+  const resultGroups = result ? kpiGroups(metricKeys) : [];
 
   return (
     <div className="space-y-8">
       <PageHeader
         icon={FileUp}
         title="Report Ingestion"
-        description="Upload a corporate sustainability PDF — pin it to IPFS and extract verified ESG KPIs with AI."
+        description="Upload a corporate sustainability PDF — pin it to IPFS and extract the full 39-KPI ESG profile with AI."
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
@@ -230,7 +224,9 @@ export default function UploadPage() {
               </div>
               <div>
                 <p className="text-sm font-bold text-slate-900">Analysis complete</p>
-                <p className="text-xs text-slate-500">Pipeline phases 1–3 finished · awaiting auditor sign-off</p>
+                <p className="text-xs text-slate-500">
+                  {metricKeys.length} KPIs extracted · pipeline phases 1–3 finished · awaiting auditor sign-off
+                </p>
               </div>
             </div>
             <span className="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700 ring-1 ring-inset ring-amber-200">
@@ -261,33 +257,55 @@ export default function UploadPage() {
                     </a>
                   </div>
                 </div>
+                {/* Pillar scores */}
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(result.score_breakdown?.pillar_scores || {}).map(([p, s]) =>
+                    s == null ? null : (
+                      <span
+                        key={p}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold ${PILLAR_META[p].chip}`}
+                      >
+                        {p} {s}
+                      </span>
+                    ),
+                  )}
+                </div>
               </div>
             </div>
 
-            {/* Metrics */}
-            <p className="mt-8 mb-3 text-[11px] font-semibold uppercase tracking-widest text-slate-400">
-              AI-extracted KPIs
+            {/* KPI grid — grouped by E/S/G pillar */}
+            <p className="mt-8 mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-slate-400">
+              <Layers className="h-3.5 w-3.5" /> Extracted KPIs · {metricKeys.length}
             </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {METRIC_ORDER.map((key) => {
-                const meta = METRIC_META[key];
-                const Icon = meta.icon;
-                const value = result.metrics?.[key];
-                return (
-                  <div key={key} className="flex items-center gap-4 rounded-2xl border border-slate-200/80 bg-white p-4">
-                    <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${meta.cls}`}>
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-medium text-slate-500">{meta.label}</p>
-                      <p className="text-lg font-bold text-slate-900">
-                        {typeof value === 'number' ? value.toLocaleString() : value}
-                        <span className="ml-1 text-xs font-normal text-slate-400">{meta.unit}</span>
-                      </p>
-                    </div>
+            <div className="space-y-6">
+              {resultGroups.map(({ pillar, meta: PMeta, keys }) => (
+                <div key={pillar}>
+                  <p className={`mb-2 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold ${PMeta.chip}`}>
+                    <PMeta.icon className="h-3.5 w-3.5" /> {PMeta.label}
+                  </p>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {keys.map((key) => {
+                      const meta = kpiMeta(key);
+                      const Icon = meta.icon;
+                      const value = result.metrics?.[key];
+                      return (
+                        <div key={key} className="flex items-center gap-4 rounded-2xl border border-slate-200/80 bg-white p-4">
+                          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconCls(meta)}`}>
+                            <Icon className="h-5 w-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-medium text-slate-500">{meta.label}</p>
+                            <p className="text-lg font-bold text-slate-900">
+                              {typeof value === 'number' ? value.toLocaleString() : value}
+                              <span className="ml-1 text-xs font-normal text-slate-400">{meta.unit}</span>
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
+                </div>
+              ))}
             </div>
 
             {/* CTA */}

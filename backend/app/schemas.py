@@ -1,15 +1,34 @@
-"""Pydantic request/response schemas."""
+"""Pydantic request/response schemas.
 
-from pydantic import BaseModel, Field
+ESGMetrics / FormMetrics are generated from the KPI registry
+(app.services.kpi_registry) so the LLM extraction schema, the structured form
+schema and the scoring engine can never drift apart.
+
+ESGMetrics (LLM): all fields required — the model must emit a value for every
+KPI. FormMetrics (structured API): every field optional, defaulting to 0 — a
+payload may omit metrics it does not track (missing == 0, exactly like the
+scoring engine treats absent keys).
+"""
+
+from pydantic import BaseModel, Field, create_model
+
+from app.services.kpi_registry import KPIS
 
 
-class ESGMetrics(BaseModel):
-    """Structured output requested from the Groq LLM during extraction."""
+def _metric_fields(required: bool) -> dict:
+    fields = {}
+    for k in KPIS:
+        constraints = {"ge": 0, "description": k["description"]}
+        if k["value_type"] == "pct":
+            constraints["le"] = 100
+        if not required:
+            constraints["default"] = 0.0
+        fields[k["key"]] = (float, Field(**constraints))
+    return fields
 
-    carbon_emissions: float = Field(description="Total carbon emissions in metric tons CO2e")
-    energy_consumption: float = Field(description="Total energy consumption in MWh")
-    water_usage: float = Field(description="Total water usage in cubic meters")
-    board_diversity_percentage: float = Field(description="Percentage of diverse board members (0-100)")
+
+ESGMetrics = create_model("ESGMetrics", **_metric_fields(required=True))  # type: ignore[call-overload]
+FormMetrics = create_model("FormMetrics", **_metric_fields(required=False))  # type: ignore[call-overload]
 
 
 class AuditApproval(BaseModel):
@@ -18,15 +37,6 @@ class AuditApproval(BaseModel):
     report_id: int
     auditor_address: str
     signature: str
-
-
-class FormMetrics(BaseModel):
-    """Validated KPI values for the structured (non-PDF) submission path."""
-
-    carbon_emissions: float = Field(ge=0, description="Total carbon emissions in metric tons CO2e")
-    energy_consumption: float = Field(ge=0, description="Total energy consumption in MWh")
-    water_usage: float = Field(ge=0, description="Total water usage in cubic meters")
-    board_diversity_percentage: float = Field(ge=0, le=100, description="Percentage of diverse board members (0-100)")
 
 
 class FormSubmission(BaseModel):

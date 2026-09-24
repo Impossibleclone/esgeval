@@ -1,5 +1,8 @@
 """Deterministic scoring engine tests (pure — no DB or network required)."""
 
+import pytest
+
+from app.services.kpi_registry import KPIS, PILLAR_WEIGHTS
 from app.services.scoring import calculate_score, implied_score
 
 # Path used in the container; on a dev machine the workbook may be absent and
@@ -7,40 +10,66 @@ from app.services.scoring import calculate_score, implied_score
 WORKBOOK = "/app/esg_benchmarks.xlsx"
 
 
-def _score(metrics: dict) -> dict:
+def _empty_metrics() -> dict:
+    """Metrics for every KPI in the registry, all zero."""
+    return {k["key"]: 0.0 for k in KPIS}
+
+
+def _score(overrides: dict) -> dict:
+    metrics = _empty_metrics()
+    metrics.update(overrides)
     return calculate_score(metrics, benchmark_xlsx=WORKBOOK)
 
 
 def test_same_inputs_produce_same_score():
     metrics = {
-        "carbon_emissions": 30_000,
-        "energy_consumption": 80_000,
-        "water_usage": 60_000,
-        "board_diversity_percentage": 35,
+        "ghg_emissions_total": 30_000,
+        "energy_consumption_total": 80_000,
+        "water_consumption": 60_000,
+        "independent_board_pct": 60,
+        "employee_satisfaction_rate": 75,
     }
     assert _score(metrics) == _score(metrics)
 
 
 def test_lower_emissions_scores_better():
-    clean = _score({
-        "carbon_emissions": 2_000,
-        "energy_consumption": 8_000,
-        "water_usage": 8_000,
-        "board_diversity_percentage": 45,
-    })
-    dirty = _score({
-        "carbon_emissions": 900_000,
-        "energy_consumption": 900_000,
-        "water_usage": 900_000,
-        "board_diversity_percentage": 5,
-    })
+    clean = _score({"ghg_emissions_total": 2_000, "employee_turnover_rate": 4})
+    dirty = _score({"ghg_emissions_total": 900_000, "employee_turnover_rate": 60})
     assert clean["final_score"] > dirty["final_score"]
+
+
+def test_missing_keys_default_to_zero():
+    """A metrics dict missing KPIs degrades gracefully: missing -> 0 (never crashes)."""
+    result = calculate_score({"ghg_emissions_total": 50_000}, benchmark_xlsx=WORKBOOK)
+    assert 0 <= result["final_score"] <= 100
+    assert result["kpis"]["ghg_emissions_total"]["value"] == 50_000
+    assert result["kpis"]["data_breaches"]["value"] == 0
 
 
 def test_score_bounds():
     extremes = [
-        {"carbon_emissions": 0, "energy_consumption": 0, "water_usage": 0, "board_diversity_percentage": 100},
-        {"carbon_emissions": 1_000_000, "energy_consumption": 1_000_000, "water_usage": 1_000_000, "board_diversity_percentage": 0},
+        # Best-case profile: low impacts, high disclosure/positives.
+        {
+            "ghg_emissions_total": 1_000, "energy_consumption_total": 5_000,
+            "water_consumption": 5_000, "waste_produced": 500,
+            "renewable_energy_pct_consumed": 80, "waste_recycled_pct": 90,
+            "carbon_footprint_reduction_pct": 45,
+            "employee_satisfaction_rate": 95, "women_in_leadership_pct": 45,
+            "health_insurance_coverage_pct": 95, "employee_turnover_rate": 2,
+            "health_safety_incidents": 0, "discrimination_complaints": 0,
+            "training_hours_total": 100_000,
+            "independent_board_pct": 90, "compliance_audited_pct": 100,
+            "whistleblower_policy_pct": 100, "data_breaches": 0,
+            "ethical_violations": 0, "governance_policies_implemented": 30,
+        },
+        # Worst-case profile: everything bad or missing.
+        {
+            "ghg_emissions_total": 9_000_000, "energy_consumption_total": 9_000_000,
+            "water_consumption": 9_000_000, "waste_produced": 9_000_000,
+            "employee_turnover_rate": 90, "health_safety_incidents": 200,
+            "independent_board_pct": 0, "data_breaches": 50,
+            "ethical_violations": 50,
+        },
     ]
     for metrics in extremes:
         result = _score(metrics)
@@ -48,20 +77,22 @@ def test_score_bounds():
 
 
 def test_result_shape():
-    result = _score({
-        "carbon_emissions": 50_000,
-        "energy_consumption": 90_000,
-        "water_usage": 70_000,
-        "board_diversity_percentage": 30,
-    })
-    for key in ("final_score", "implied_final", "industry_index", "kpis", "benchmark_used"):
+    result = _score({"ghg_emissions_total": 50_000})
+    for key in ("final_score", "implied_final", "industry_index", "kpis",
+                "pillar_scores", "benchmark_used", "blend"):
         assert key in result
-    assert set(result["kpis"]) == {
-        "carbon_emissions",
-        "energy_consumption",
-        "water_usage",
-        "board_diversity_percentage",
-    }
+    assert len(result["kpis"]) == len(KPIS)
+    assert set(result["pillar_scores"]) == {"E", "S", "G"}
+
+
+def test_pillar_weights_sum_to_one():
+    """Equal weights within a pillar; pillar totals match E .40 / S .30 / G .30."""
+    from app.services.kpi_registry import kpi_weight
+
+    totals = {"E": 0.0, "S": 0.0, "G": 0.0}
+    for cfg in KPIS:
+        totals[cfg["pillar"]] += kpi_weight(cfg)
+    assert totals == pytest.approx(PILLAR_WEIGHTS, abs=1e-3)
 
 
 def test_implied_score_lower_is_better_curve():
