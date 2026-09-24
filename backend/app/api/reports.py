@@ -6,11 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db
 from app.config import settings
 from app.models import ESGReport
-from app.services.extraction import (
-    extract_esg_metrics,
-    extract_pdf_text,
-    select_kpi_window,
-)
+from app.services.extraction import extract_esg_metrics, extract_pdf_text
 from app.services.ipfs import pin_to_pinata
 from app.services.scoring import calculate_score
 
@@ -45,12 +41,11 @@ async def upload_report(
     # 1. Pin to IPFS (immutable original)
     cid = pin_to_pinata(file_bytes, file.filename)
 
-    # 2. Extract text using PyMuPDF, then window it down to the KPI-dense pages
-    pages = extract_pdf_text(file_bytes)
-    text = select_kpi_window(pages)
+    # 2. Extract text using PyMuPDF
+    text = extract_pdf_text(file_bytes)
 
     # 3. Extract KPIs via Groq/LangChain
-    metrics = extract_esg_metrics(text)
+    metrics = extract_esg_metrics(text[:15000])
 
     # 4. Deterministic benchmark scoring
     breakdown = calculate_score(metrics, benchmark_xlsx=settings.benchmark_xlsx)

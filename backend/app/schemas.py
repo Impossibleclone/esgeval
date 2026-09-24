@@ -12,7 +12,7 @@ scoring engine treats absent keys).
 
 from pydantic import BaseModel, Field, create_model
 
-from app.services.kpi_registry import KPIS, kpis_by_pillar
+from app.services.kpi_registry import KPIS
 
 
 def _metric_fields(required: bool) -> dict:
@@ -27,23 +27,8 @@ def _metric_fields(required: bool) -> dict:
     return fields
 
 
-def _pillar_metric_fields(pillar: str) -> dict:
-    """Fields for a single pillar — used by the deep extraction passes."""
-    fields = {}
-    for k in kpis_by_pillar(pillar):
-        constraints = {"ge": 0, "description": k["description"]}
-        if k["value_type"] == "pct":
-            constraints["le"] = 100
-        fields[k["key"]] = (float, Field(**constraints))
-    return fields
-
-
 ESGMetrics = create_model("ESGMetrics", **_metric_fields(required=True))  # type: ignore[call-overload]
 FormMetrics = create_model("FormMetrics", **_metric_fields(required=False))  # type: ignore[call-overload]
-
-ESGMetricsE = create_model("ESGMetricsE", **_pillar_metric_fields("E"))  # type: ignore[call-overload]
-ESGMetricsS = create_model("ESGMetricsS", **_pillar_metric_fields("S"))  # type: ignore[call-overload]
-ESGMetricsG = create_model("ESGMetricsG", **_pillar_metric_fields("G"))  # type: ignore[call-overload]
 
 
 class AuditApproval(BaseModel):
