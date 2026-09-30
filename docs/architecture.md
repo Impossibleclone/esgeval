@@ -1,13 +1,18 @@
 # Architecture
 
 FYP-ESGEval is a 5-stage pipeline that verifies corporate ESG reports end-to-end,
-then records the verdict immutably on a blockchain.
+then records the verdict immutably on a blockchain. A **Phase 6 identity layer**
+(MetaMask RBAC, [auth.md](auth.md)) gates every mutating action with a
+wallet-bound, role-scoped session.
 
 ```
  Company                     Backend (FastAPI)                    External
  ───────                     ─────────────────                    ────────
+ MetaMask sign-in ──► POST /auth/nonce ──► EIP-191 verify ──► JWT {role, wallet}
+     │                          │                                  (admin/auditor/participant)
+     ▼                          ▼
  PDF upload ──► POST /report ──► PyMuPDF text ──► KPI extraction ──► Groq LLM
-     │                          │                                  (openai/gpt-oss-120b)
+     │  (Bearer JWT)            │                                  (openai/gpt-oss-120b)
      │                          │  embeddings ──► fastembed (local, no API key)
      │                          ▼
      │                 Deterministic scoring (esg_benchmarks.xlsx)
@@ -18,10 +23,10 @@ then records the verdict immutably on a blockchain.
      │                 esg_reports (PostgreSQL, status=AWAITING_AUDIT)
      │
  Form submission ─► POST /submit_form ─► same scoring engine ──► same queue
-     │
+     │  (Bearer JWT)
      ▼
  Auditor dashboard (React + MetaMask)
-     │  EIP-191 signature
+     │  EIP-191 audit signature + allowlisted session (auditor role)
      ▼
  POST /audit/approve ─► verify signature ─► ESGRegistry.sol ──► Polygon Amoy (Alchemy RPC)
      ▼
@@ -53,10 +58,14 @@ then records the verdict immutably on a blockchain.
 
 ## Stage 3 — Oracle (human verification)
 
-- An auditor reviews extracted KPIs + score in the React dashboard and approves
-  with a MetaMask signature (EIP-191 personal sign).
-- `POST /audit/approve` verifies that the recovered signer matches the claimed
-  wallet before anything is committed (`backend/app/api/audit.py`).
+- An **allowlisted** auditor (`auditors` table, admin-managed) reviews
+  extracted KPIs + score in the React dashboard and approves with a MetaMask
+  signature (EIP-191 personal sign).
+- `POST /audit/approve` requires the `auditor` role **and** that the session
+  wallet equals the signing wallet in the payload, then verifies the recovered
+  signer matches before anything is committed (`backend/app/api/audit.py`).
+- The submitter (`submitted_by`) and extraction strategy (`extraction_mode`)
+  are persisted on each report for a complete audit trail.
 
 ## Stage 4 — Blockchain commitment
 
@@ -88,8 +97,12 @@ progress.md         Whitepaper-coverage progress report
 ## Cross-cutting concerns
 
 - **Self-healing migrations** (`backend/app/database.py`): `create_all` +
-  `ensure_columns` add any missing columns to a persisted PostgreSQL volume at
-  startup.
+  `ensure_columns` add any missing tables/columns to a persisted PostgreSQL
+  volume at startup.
+- **RBAC identity layer** (`backend/app/services/auth.py` + `app/api/deps.py`):
+  one-time nonce → EIP-191 signature → role-scoped JWT
+  (admin > auditor > participant). Adds `submitted_by` provenance on reports.
+  Mutating endpoints are gated; public GETs stay anonymous.
 - **Graceful degradation**: every external capability (Pinata, Groq, chain,
   embeddings) degrades to a safe fallback rather than breaking boot — see
   `backend/app/config.py` capability flags surfaced in `/health`.

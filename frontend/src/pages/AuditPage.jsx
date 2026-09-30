@@ -1,14 +1,14 @@
 import { useState, useEffect } from 'react';
-import axios from 'axios';
 import { BrowserProvider } from 'ethers';
 import {
   ShieldCheck, FileSearch, ExternalLink, Loader2, CheckCircle2, ChevronDown,
-  ChevronUp, TrendingUp, Wallet, RefreshCw, Gauge, AlertTriangle, Inbox,
+  ChevronUp, TrendingUp, RefreshCw, Gauge, AlertTriangle, Inbox, Lock, ShieldAlert, Wallet,
 } from 'lucide-react';
 import { PageHeader, ScorePill, ShortAddress, StatCard } from '../components/ui';
 import { kpiMeta, kpiGroups } from '../data/kpis';
+import { api } from '../lib/auth';
+import { useAuth } from '../context/AuthContext';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs';
 
 function MetricRow({ label, value, unit }) {
@@ -63,7 +63,30 @@ function ReportRow({ report, onApprove, signingId }) {
     <>
       <tr className="group transition-colors hover:bg-slate-50/70">
         <td className="px-6 py-4">
-          <span className="text-sm font-semibold text-slate-900">{report.company_id}</span>
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-semibold text-slate-900">{report.company_id}</span>
+            {report.source === 'form' && (
+              <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-600 ring-1 ring-inset ring-sky-200">
+                Form
+              </span>
+            )}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
+            {report.extraction_mode && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-500">
+                {report.extraction_mode === 'single_pass'
+                  ? 'single-pass'
+                  : report.extraction_mode === 'rag'
+                    ? 'RAG'
+                    : 'RAG + sweep'}
+              </span>
+            )}
+            {report.submitted_by && (
+              <span className="inline-flex items-center gap-1">
+                by <ShortAddress address={report.submitted_by} className="text-slate-400" />
+              </span>
+            )}
+          </div>
         </td>
         <td className="px-6 py-4">
           {report.cid ? (
@@ -172,16 +195,16 @@ function ReportRow({ report, onApprove, signingId }) {
 }
 
 export default function AuditPage() {
+  const { user } = useAuth();
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [signingId, setSigningId] = useState(null);
   const [successMsg, setSuccessMsg] = useState('');
-  const [wallet, setWallet] = useState(null);
 
   const fetchReports = async () => {
     try {
       setLoading(true);
-      const res = await axios.get(`${API_URL}/reports`);
+      const res = await api.get('/reports');
       setReports(res.data);
     } catch (error) {
       console.error('Failed to fetch reports:', error);
@@ -191,26 +214,8 @@ export default function AuditPage() {
   };
 
   useEffect(() => {
-    fetchReports();
-  }, []);
-
-  const connectWallet = async () => {
-    if (!window.ethereum) {
-      alert('Please install the MetaMask browser extension to audit reports.');
-      return null;
-    }
-    try {
-      const provider = new BrowserProvider(window.ethereum);
-      await provider.send('eth_requestAccounts', []);
-      const signer = await provider.getSigner();
-      const address = await signer.getAddress();
-      setWallet(address);
-      return address;
-    } catch (error) {
-      console.error('Wallet connect failed:', error);
-      return null;
-    }
-  };
+    if (user?.isAuditor) fetchReports();
+  }, [user?.isAuditor]);
 
   const handleApprove = async (report) => {
     if (!window.ethereum) {
@@ -222,14 +227,13 @@ export default function AuditPage() {
       setSigningId(report.id);
       setSuccessMsg('');
 
-      let address = wallet;
-      if (!address) {
-        address = await connectWallet();
-        if (!address) return;
-      }
-
       const provider = new BrowserProvider(window.ethereum);
       const signer = await provider.getSigner();
+      const signerAddress = (await signer.getAddress()).toLowerCase();
+      if (signerAddress !== user.wallet) {
+        alert(`MetaMask is connected to a different wallet than the one you signed in with.\nConnected: ${signerAddress}\nSession: ${user.wallet}`);
+        return;
+      }
 
       const message = [
         'ESG Audit Approval',
@@ -241,14 +245,16 @@ export default function AuditPage() {
 
       const signature = await signer.signMessage(message);
 
-      const res = await axios.post(`${API_URL}/audit/approve`, {
+      // The api instance attaches the session token; the backend additionally
+      // requires this signing wallet to match the session wallet.
+      const res = await api.post('/audit/approve', {
         report_id: report.id,
-        auditor_address: address,
+        auditor_address: signerAddress,
         signature,
       });
 
       const { tx_hash, onchain } = res.data;
-      const short = `${address.substring(0, 6)}…${address.substring(address.length - 4)}`;
+      const short = `${signerAddress.substring(0, 6)}…${signerAddress.substring(signerAddress.length - 4)}`;
       setSuccessMsg(
         onchain
           ? `Report #${report.id} verified by ${short} and committed to Polygon Amoy (${tx_hash.substring(0, 18)}…)`
@@ -269,6 +275,25 @@ export default function AuditPage() {
     ? Math.round(reports.reduce((sum, r) => sum + (r.provisional_score ?? 0), 0) / reports.length)
     : 0;
   const flagged = reports.filter((r) => (r.provisional_score ?? 100) < 40).length;
+
+  if (!user) {
+    return (
+      <Gate
+        icon={<Lock className="h-10 w-10 text-slate-300" />}
+        title="Sign in as an auditor"
+        text="Approving reports is reserved for allowlisted auditors. Connect your wallet with MetaMask using the sidebar panel."
+      />
+    );
+  }
+  if (!user.isAuditor) {
+    return (
+      <Gate
+        icon={<ShieldAlert className="h-10 w-10 text-slate-300" />}
+        title="Not an allowlisted auditor"
+        text={`Your wallet (${user.wallet}) is signed in as a ${user.role}, but approvals require the auditor role. Ask an admin to add your wallet on the Auditors page.`}
+      />
+    );
+  }
 
   if (loading) {
     return (
@@ -299,36 +324,22 @@ export default function AuditPage() {
         <StatCard icon={AlertTriangle} label="Flagged for review" value={flagged} sub="Reports scoring below 40" iconClass="bg-red-50 text-red-600" />
       </div>
 
-      {/* Wallet */}
+      {/* Approval identity */}
       <div className="card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4">
-          <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${wallet ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-500'}`}>
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
             <Wallet className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-sm font-semibold text-slate-900">
-              {wallet ? 'Auditor wallet connected' : 'Connect your MetaMask wallet'}
-            </p>
+            <p className="text-sm font-semibold text-slate-900">Allowlisted auditor: <ShortAddress address={user.wallet} className="text-emerald-700" /></p>
             <p className="text-xs text-slate-500">
-              {wallet ? (
-                <>
-                  <ShortAddress address={wallet} className="text-emerald-700" /> — your signature anchors every approval.
-                </>
-              ) : (
-                'Approvals are signed here and verified on-chain via EIP-191 signature recovery.'
-              )}
+              Approvals are signed by this wallet and anchored by its EIP-191 signature + role-scoped session.
             </p>
           </div>
         </div>
-        {wallet ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> Connected
-          </span>
-        ) : (
-          <button onClick={connectWallet} className="btn-primary shrink-0">
-            <Wallet className="h-4 w-4" /> Connect wallet
-          </button>
-        )}
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> Oracle approved
+        </span>
       </div>
 
       {/* Success banner */}
@@ -376,6 +387,16 @@ export default function AuditPage() {
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+function Gate({ icon, title, text }) {
+  return (
+    <div className="card flex flex-col items-center gap-3 p-12 text-center">
+      {icon}
+      <p className="text-lg font-bold text-slate-800">{title}</p>
+      <p className="max-w-md text-sm text-slate-500">{text}</p>
     </div>
   );
 }

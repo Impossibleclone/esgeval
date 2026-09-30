@@ -5,7 +5,7 @@ import time
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_db, require_auth
 from app.config import settings
 from app.models import ESGReport
 from app.services import rag
@@ -29,6 +29,8 @@ def serialize_report(r: ESGReport) -> dict:
         "auditor_address": r.auditor_address,
         "tx_hash": r.tx_hash,
         "contract_address": r.contract_address,
+        "submitted_by": r.submitted_by,
+        "extraction_mode": r.extraction_mode,
         "timestamp": r.timestamp.isoformat() if r.timestamp else None,
     }
 
@@ -75,6 +77,7 @@ async def upload_report(
     company_id: str = Form(...),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
+    wallet: dict = Depends(require_auth),
 ):
     file_bytes = await file.read()
 
@@ -91,7 +94,7 @@ async def upload_report(
     breakdown = calculate_score(metrics, benchmark_xlsx=settings.benchmark_xlsx)
     provisional_score = breakdown["final_score"]
 
-    # 5. Save to DB
+    # 5. Save to DB (submitter wallet + extraction provenance for the audit trail)
     report = ESGReport(
         company_id=company_id,
         cid=cid,
@@ -100,6 +103,8 @@ async def upload_report(
         provisional_score=provisional_score,
         metrics=metrics,
         score_breakdown=breakdown,
+        submitted_by=wallet["sub"],
+        extraction_mode=extraction_mode,
     )
     db.add(report)
     db.commit()
@@ -113,6 +118,7 @@ async def upload_report(
         "score_breakdown": breakdown,
         "report_id": report.id,
         "extraction_mode": extraction_mode,
+        "submitted_by": report.submitted_by,
     }
 
 

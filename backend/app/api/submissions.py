@@ -12,7 +12,7 @@ import datetime
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_db, require_auth
 from app.config import settings
 from app.models import ESGReport
 from app.schemas import FormSubmission
@@ -23,7 +23,11 @@ router = APIRouter(tags=["submissions"])
 
 
 @router.post("/submit_form")
-async def submit_form(payload: FormSubmission, db: Session = Depends(get_db)):
+async def submit_form(
+    payload: FormSubmission,
+    db: Session = Depends(get_db),
+    wallet: dict = Depends(require_auth),
+):
     metrics = payload.metrics.model_dump()
 
     # 1. Pin the structured payload to IPFS (immutable proof-of-existence).
@@ -33,6 +37,7 @@ async def submit_form(payload: FormSubmission, db: Session = Depends(get_db)):
         "company_id": payload.company_id,
         "reporting_period": payload.reporting_period,
         "metrics": metrics,
+        "submitted_by": wallet["sub"],
     }
     cid = pin_json_payload(json_doc, f"{payload.company_id}_form_submission.json")
 
@@ -49,6 +54,8 @@ async def submit_form(payload: FormSubmission, db: Session = Depends(get_db)):
         provisional_score=provisional_score,
         metrics=metrics,
         score_breakdown=breakdown,
+        submitted_by=wallet["sub"],
+        extraction_mode="single_pass",
     )
     db.add(report)
     db.commit()
@@ -62,6 +69,8 @@ async def submit_form(payload: FormSubmission, db: Session = Depends(get_db)):
         "score_breakdown": breakdown,
         "report_id": report.id,
         "source": report.source,
+        "extraction_mode": report.extraction_mode,
+        "submitted_by": report.submitted_by,
         "submitted_at": (
             report.timestamp.isoformat() if report.timestamp else datetime.datetime.utcnow().isoformat()
         ),

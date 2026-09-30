@@ -28,7 +28,8 @@ def init_db() -> None:
     from app import models
 
     Base.metadata.create_all(bind=engine)
-    ensure_columns(models.COLUMN_DDL, models.ESGReport.__tablename__)
+    for table, column_ddl in models.TABLE_COLUMN_DDL.items():
+        ensure_columns(column_ddl, table)
 
 
 def ensure_columns(column_ddl: dict, table_name: str) -> None:

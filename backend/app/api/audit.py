@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_db, require_roles
 from app.config import settings
 from app.models import ESGReport
 from app.schemas import AuditApproval
@@ -13,7 +13,11 @@ router = APIRouter(tags=["audit"])
 
 
 @router.post("/audit/approve")
-async def approve_report(approval: AuditApproval, db: Session = Depends(get_db)):
+async def approve_report(
+    approval: AuditApproval,
+    db: Session = Depends(get_db),
+    auditor: dict = Depends(require_roles("auditor")),
+):
     report = db.query(ESGReport).filter(ESGReport.id == approval.report_id).first()
     if not report:
         raise HTTPException(status_code=404, detail="Report not found")
@@ -22,6 +26,14 @@ async def approve_report(approval: AuditApproval, db: Session = Depends(get_db))
 
     if report.cid is None or report.provisional_score is None:
         raise HTTPException(status_code=400, detail="Report is missing core data")
+
+    # RBAC: the session wallet must be the same wallet submitting the approval
+    # (prevents a signed payload being replayed by a different logged-in wallet).
+    if auditor["sub"] != approval.auditor_address.strip().lower():
+        raise HTTPException(
+            status_code=403,
+            detail="Session wallet does not match the approving auditor address",
+        )
 
     # Cryptographic verification: the recovered signer must match the claimed
     # MetaMask wallet before anything is committed.

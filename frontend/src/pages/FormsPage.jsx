@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import axios from 'axios';
 import { Link } from 'react-router-dom';
 import {
-  ClipboardCheck, Cloud, AlertCircle, Loader2, ArrowRight,
+  ClipboardCheck, Cloud, AlertCircle, Loader2, ArrowRight, Lock,
   FileText, Calculator, ShieldCheck, Sparkles, Layers,
 } from 'lucide-react';
 import { PageHeader, ScoreRing, scoreTone } from '../components/ui';
 import { PILLAR_META, kpiMeta, kpiGroups, ALL_KEYS } from '../data/kpis';
+import { api } from '../lib/auth';
+import { useAuth } from '../context/AuthContext';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs';
 
 const STEPS = [
@@ -21,6 +21,7 @@ const STEPS = [
 const EMPTY_METRICS = Object.fromEntries(ALL_KEYS.map((k) => [k, '']));
 
 export default function FormsPage() {
+  const { user } = useAuth();
   const [companyId, setCompanyId] = useState('');
   const [period, setPeriod] = useState('');
   const [metrics, setMetrics] = useState(EMPTY_METRICS);
@@ -32,6 +33,10 @@ export default function FormsPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!companyId) return;
+    if (!user) {
+      setStatus('error');
+      return;
+    }
 
     const numeric = Object.fromEntries(
       ALL_KEYS.map((key) => [key, metrics[key] === '' ? 0 : Number(metrics[key])]),
@@ -50,8 +55,9 @@ export default function FormsPage() {
     try {
       setStatus('submitting');
       setResult(null);
-      const response = await axios.post(
-        `${API_URL}/submit_form`,
+      // The api instance attaches the MetaMask session token (Bearer).
+      const response = await api.post(
+        '/submit_form',
         { company_id: companyId, reporting_period: period.trim() || null, metrics: numeric },
         { headers: { 'Content-Type': 'application/json' } },
       );
@@ -172,12 +178,18 @@ export default function FormsPage() {
             </div>
 
             {/* Submit */}
-            <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-6 py-4">
-              <p className="text-[11px] text-slate-400">Validated on submit · pinned to IPFS</p>
+            <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-6 py-4">
+              {user ? (
+                <p className="text-[11px] text-slate-400">Validated on submit · pinned to IPFS</p>
+              ) : (
+                <p className="flex items-center gap-1.5 text-[11px] font-medium text-amber-600">
+                  <Lock className="h-3 w-3" /> Sign in with MetaMask (sidebar) to submit
+                </p>
+              )}
               <button
                 type="submit"
-                disabled={status === 'submitting' || !companyId}
-                className="btn-primary"
+                disabled={status === 'submitting' || !companyId || !user}
+                className="btn-primary disabled:opacity-60"
               >
                 {status === 'submitting' ? (
                   <>

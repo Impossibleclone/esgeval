@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import axios from 'axios';
 import { Link } from 'react-router-dom';
 import {
-  FileUp, Cloud, AlertCircle, Loader2, ArrowRight,
+  FileUp, Cloud, AlertCircle, Loader2, ArrowRight, Lock,
   Sparkles, ChartBar, Fingerprint, Database, Layers,
 } from 'lucide-react';
 import { PageHeader, ScoreRing, scoreTone } from '../components/ui';
 import { kpiGroups, kpiMeta, iconCls, PILLAR_META } from '../data/kpis';
+import { api } from '../lib/auth';
+import { useAuth } from '../context/AuthContext';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs';
 
 const PIPELINE = [
@@ -20,6 +20,7 @@ const PIPELINE = [
 ];
 
 export default function UploadPage() {
+  const { user } = useAuth();
   const [file, setFile] = useState(null);
   const [companyId, setCompanyId] = useState('');
   const [status, setStatus] = useState('idle');
@@ -43,6 +44,10 @@ export default function UploadPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!file || !companyId) return;
+    if (!user) {
+      setStatus('error');
+      return;
+    }
 
     const formData = new FormData();
     formData.append('file', file);
@@ -51,7 +56,8 @@ export default function UploadPage() {
     try {
       setStatus('uploading');
       setResult(null);
-      const response = await axios.post(`${API_URL}/report`, formData, {
+      // The api instance attaches the MetaMask session token (Bearer).
+      const response = await api.post('/report', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       setResult(response.data);
@@ -153,12 +159,18 @@ export default function UploadPage() {
             </div>
 
             {/* Submit */}
-            <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-6 py-4">
-              <p className="text-[11px] text-slate-400">AI analysis + IPFS pin on submit</p>
+            <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-6 py-4">
+              {user ? (
+                <p className="text-[11px] text-slate-400">AI analysis + IPFS pin on submit</p>
+              ) : (
+                <p className="flex items-center gap-1.5 text-[11px] font-medium text-amber-600">
+                  <Lock className="h-3 w-3" /> Sign in with MetaMask (sidebar) to submit
+                </p>
+              )}
               <button
                 type="submit"
-                disabled={status === 'uploading' || !file || !companyId}
-                className="btn-primary"
+                disabled={status === 'uploading' || !file || !companyId || !user}
+                className="btn-primary disabled:opacity-60"
               >
                 {status === 'uploading' ? (
                   <>
@@ -232,6 +244,18 @@ export default function UploadPage() {
             <span className="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700 ring-1 ring-inset ring-amber-200">
               AWAITING AUDIT
             </span>
+            {result.extraction_mode && (
+              <span
+                title="How KPIs were extracted from this report"
+                className="inline-flex items-center rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600 ring-1 ring-inset ring-slate-200"
+              >
+                {result.extraction_mode === 'single_pass'
+                  ? '⚡ single-pass extraction'
+                  : result.extraction_mode === 'rag'
+                    ? '✨ RAG extraction'
+                    : '🔀 RAG + coverage sweep'}
+              </span>
+            )}
           </div>
 
           <div className="p-6">

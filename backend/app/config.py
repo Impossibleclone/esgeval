@@ -48,6 +48,19 @@ class Settings:
             "postgresql+psycopg2://esg_user:esg_password@db:5432/esg_eval_db",
         )
 
+        # --- Phase 6: RBAC / MetaMask authentication ---
+        # JWT secret signs the session tokens minted after a wallet passes the
+        # EIP-191 nonce challenge. Override in production (any secure random).
+        self.jwt_secret: str = os.getenv("JWT_SECRET", "dev-secret-change-me")
+        self.jwt_ttl_hours: int = int(os.getenv("JWT_TTL_HOURS", "12"))
+        # Comma-separated wallet addresses that bootstrap as admins (they are
+        # the only role that can manage the auditor allowlist). Lowercased.
+        self.admin_addresses: list[str] = [
+            a.strip().lower()
+            for a in os.getenv("ADMIN_ADDRESSES", "").split(",")
+            if a.strip()
+        ]
+
         # --- Benchmark workbook (esg.xlsx copy, read by the scoring engine) ---
         self.benchmark_xlsx: str = os.getenv("BENCHMARK_XLSX", "/app/esg_benchmarks.xlsx")
 

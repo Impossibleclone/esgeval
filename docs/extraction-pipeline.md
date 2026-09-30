@@ -76,8 +76,19 @@ Generic, report-agnostic retrieval across four steps:
   KPIs automatically get a query when added to the registry.
 - Cosine similarity is computed locally in numpy (`score_chunks`).
 - A chunk is considered **only if it ranks in the top-4 for at least one KPI
-  query**, then ranked by its best score across all queries, deduplicated, and
-  greedily added to the context until the character budget is consumed.
+  query**. `select_chunks()` then assembles the context in **two phases** that
+  guarantee *coverage* as well as relevance:
+
+  1. **Per-query best (coverage)** — every KPI query reserves its single best
+     chunk first, in query order. Each KPI is guaranteed a seat at the table, so
+     no KPI can be silently crowded out by a few dominant topics (the bug that
+     used to drop KPIs out of the context).
+  2. **Relevance fill** — the remaining character budget is filled greedily by
+     the globally highest-scoring remaining chunks (deduplicated), until the
+     context hits `RAG_CONTEXT_BUDGET_CHARS`.
+
+  Phase-1 order is preserved, so KPI coverage always survives the final
+  budget cap.
 
 ### 4. Fallback — `sweep_context()` + `merge_extractions()`
 
@@ -118,3 +129,15 @@ safest available result instead of failing the upload.
   and embedding code is unchanged by that work.
 - Multi-pass per-pillar extraction is possible if single-pass RAG quality ever
   needs raising (the architecture already isolates queries and merge).
+
+## Verified live
+
+- **HELIOS** (`scripts/make_large_sample_pdf.py`, 104,702 chars — far past the
+  18k single-pass budget): the coverage-guarantee RAG path extracted **39/39
+  KPIs exactly** in ~22s, with a **single LLM request** comfortably inside the
+  free-tier 8k-token/minute budget. Early retrieval-only rounds (before the
+  per-query reservation phase) dropped KPIs out of context; the two-phase
+  `select_chunks` fixed that.
+- `POST /report` returns `extraction_mode` (`rag` here) and the value is
+  **persisted** on the report row along with `submitted_by`, so auditors can
+  verify how a large report was analyzed.

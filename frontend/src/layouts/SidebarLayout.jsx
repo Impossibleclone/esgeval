@@ -1,16 +1,103 @@
 import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { Leaf, UploadCloud, ClipboardCheck, ShieldCheck, Globe, Boxes, HardDrive, Wifi, WifiOff } from 'lucide-react';
+import { Leaf, UploadCloud, ClipboardCheck, ShieldCheck, Globe, UserCheck, Boxes, HardDrive, Wifi, WifiOff, Wallet, LogOut, Loader2 } from 'lucide-react';
 import axios from 'axios';
+import { useAuth } from '../context/AuthContext';
+import { ShortAddress } from '../components/ui';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const DEFAULT_ETHERSCAN = 'https://amoy.polygonscan.com/address';
 
 const navItems = [
   { to: '/', icon: UploadCloud, label: 'Report Ingestion' },
   { to: '/forms', icon: ClipboardCheck, label: 'Structured Entry' },
   { to: '/audit', icon: ShieldCheck, label: 'Audit Dashboard' },
+  { to: '/auditors', icon: UserCheck, label: 'Auditors' },
   { to: '/history', icon: Globe, label: 'Public Ledger' },
 ];
+
+function WalletPanel() {
+  const { user, checked, login, logout, roleMeta } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const handleLogin = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await login();
+    } catch (err) {
+      setError(err?.response?.data?.detail || err?.message || 'Sign-in failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="m-3 rounded-2xl border border-slate-200 bg-white p-4">
+      <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Identity · RBAC</p>
+
+      {user ? (
+        <>
+          <div className="mt-3 flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
+              <Wallet className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="truncate font-mono text-xs font-semibold text-slate-800">
+                <ShortAddress address={user.wallet} />
+              </p>
+              <span
+                className={`mt-0.5 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide ${roleMeta?.cls || ''}`}
+              >
+                {(user.role || 'participant').toUpperCase()}
+              </span>
+            </div>
+          </div>
+          <div className="mt-3 flex items-center justify-between">
+            <a
+              href={`${DEFAULT_ETHERSCAN}/${user.wallet}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[10px] font-medium text-emerald-600 hover:text-emerald-500"
+            >
+              View on explorer
+            </a>
+            <button
+              onClick={logout}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700"
+            >
+              <LogOut className="h-3 w-3" /> Sign out
+            </button>
+          </div>
+          <p className="mt-2 text-[10px] leading-relaxed text-slate-400">
+            {user.isAdmin
+              ? 'Admin — you can manage the auditor allowlist.'
+              : user.isAuditor
+                ? 'Allowlisted auditor — you can approve reports.'
+                : 'Participant — you can upload reports and submit forms.'}
+          </p>
+        </>
+      ) : (
+        <>
+          <button
+            onClick={handleLogin}
+            disabled={busy}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-3 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-700 disabled:opacity-60"
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wallet className="h-4 w-4" />}
+            {busy ? 'Signing…' : 'Connect & sign in'}
+          </button>
+          <p className="mt-2 text-[10px] leading-relaxed text-slate-400">
+            Sign a nonce with MetaMask to prove your wallet. Auditors approve
+            reports; admins manage the allowlist.
+          </p>
+          {error && <p className="mt-2 text-[10px] font-medium text-red-600">{error}</p>}
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function SidebarLayout() {
   const [health, setHealth] = useState({ chain_configured: false, checked: false });
@@ -81,6 +168,9 @@ export default function SidebarLayout() {
             </NavLink>
           ))}
         </nav>
+
+        {/* Wallet / RBAC */}
+        <WalletPanel />
 
         {/* System status */}
         <div className="m-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">

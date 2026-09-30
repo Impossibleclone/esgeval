@@ -1,6 +1,6 @@
 # ESG Evaluation on Blockchain with AI — Progress Report
 
-**Date:** 2026-09-22
+**Date:** 2026-09-30
 **Run it:** `docker compose up` (db → backend → frontend). Frontend at `http://localhost:5173`, API at `http://localhost:8000`.
 
 ---
@@ -9,23 +9,24 @@
 
 | Area | Status |
 |---|---|
-| Data ingestion | ~75% — PDF upload ✅ · CSV/telemetry ❌ · structured forms ✅ (new) · third-party API ❌ |
-| AI analysis layer | ~95% — full **39-KPI E/S/G** LLM extraction + deterministic benchmark scoring with pillar breakdown |
+| Data ingestion | ~75% — PDF upload ✅ · CSV/telemetry ❌ · structured forms ✅ · third-party API ❌ |
+| AI analysis layer | ~95% — full **39-KPI E/S/G** LLM extraction (single-pass + RAG for large docs) + deterministic benchmark scoring with pillar breakdown |
 | Blockchain layer | ~80% — contract, ABI, commit/read logic built; live commits need keys (see §4) |
-| Frontend dashboards | ~85% — Company (ingestion), Auditor, Investor/Regulator (public ledger) |
-| Governance & trust | ~70% — oracle-gated MetaMask approvals ✅ · RBAC/DAO (future per whitepaper) |
+| Frontend dashboards | ~90% — Company (ingestion), Auditor, Investor/Regulator (public ledger), Auditors (allowlist) |
+| Governance & trust | ~95% — oracle-gated MetaMask approvals ✅ · **RBAC (MetaMask login + auditor allowlist + roles) ✅** · DAO (future per whitepaper) |
 
-**Bottom line:** Whitepaper **Phase 1 complete**, **Phase 2 ≈ 80%** (comparison tools + RBAC remain), Phase 3–4 scoped as future work in the whitepaper itself.
+**Bottom line:** Whitepaper **Phase 1 complete**, **Phase 2 ≈ 85%** (comparison tools remain), Phase 3–4 scoped as future work in the whitepaper itself.
 
 ## 2. Verified working (tested live)
 
 - `docker compose up` — 3 services healthy (`/health` = ok, db connected, IPFS+Groq configured).
 - **PDF path:** upload → Pinata pin → AI extraction → score → audit queue. Sample NOVA report (full E/S/G) scored 67 with all 3 pillars and `benchmark_used: true`.
 - **Full E/S/G KPI set:** the extraction schema, scoring engine, structured form and `/kpis` API now share a single 39-KPI registry (E 40% · S 30% · G 30%), generated in `backend/app/services/kpi_registry.py`. Deterministic per-KPI curves cover absolute values, percentages and counts; missing metrics degrade to 0.
-- **Form path (new):** `POST /submit_form` → structured JSON pinned to IPFS (proof-of-existence, verified on gateway) → same scoring engine → audit queue. Partial payloads accepted (missing KPIs = 0); bad values rejected (`422`).
+- **Form path:** `POST /submit_form` → structured JSON pinned to IPFS (proof-of-existence, verified on gateway) → same scoring engine → audit queue. Partial payloads accepted (missing KPIs = 0); bad values rejected (`422`).
 - **Audit path:** auditor MetaMask-signs; server verifies EIP-191 signature before finalizing; invalid signatures rejected `401`. Live commits `tx_hash` when chain keys configured (else graceful `onchain: false`).
 - **Public ledger:** `GET /history/{company}` reads on-chain via Alchemy, falls back to DB.
-- **Codebase:** restructured to standard FastAPI package (`backend/app/{api,services,models,schemas,config,database}`); self-healing DB migrations; pytest suite 11/11 green.
+- **RBAC (Phase 6, new):** `POST /auth/nonce` → MetaMask EIP-191 signature → `POST /auth/verify` mints a role-scoped JWT (`admin` > `auditor` > `participant`). Roles resolve from `ADMIN_ADDRESSES` env + the `auditors` allowlist table (admin-managed via `GET/POST/DELETE /auditors`). `POST /report`, `/submit_form` and `/audit/approve` are now gated (audit approval additionally requires the session wallet == signing wallet). Submitter (`submitted_by`) and extraction strategy (`extraction_mode`) persist on every report. Frontend: sidebar wallet login + role badge, upload/forms gated, auditor-gated audit dashboard, admin-only Auditors page — verified end-to-end against the **live HTTP API** with real `eth_account` signatures: **18/18 e2e checks pass** (401 without token, admin/participant/auditor logins, allowlist CRUD + 403s, form provenance, mismatched-session 403, bad-signature 401, proper approval → `VERIFIED`).
+- **Codebase:** standard FastAPI package (`backend/app/{api,services,models,schemas,config,database}`); self-healing DB migrations (adds new tables/columns to a persisted volume); pytest suite **41/41 green** (incl. RAG dispatch + full RBAC unit coverage).
 
 ## 3. Whitepaper coverage
 
@@ -35,9 +36,9 @@
 | §5 Architecture (ingestion, AI, blockchain, dashboards) | Ingestion partial (no CSV/telemetry/API) · rest ✅ |
 | §6 Key features | Everything except form entry ❌→✅ (now done) and GraphQL |
 | §7–8 Benefits & use cases | Carbon/diversity/compliance ✅ · comparison & ERP ❌ |
-| §9 Technology stack | React+Tailwind+ethers ✅ · Solidity/EVM/IPFS/PG ✅ · **Node.js→FastAPI (intentional)** · MetaMask ✅ · RBAC ❌ · GraphQL ❌ |
+| §9 Technology stack | React+Tailwind+ethers ✅ · Solidity/EVM/IPFS/PG ✅ · **Node.js→FastAPI (intentional)** · MetaMask ✅ · **RBAC ✅ (new)** · GraphQL ❌ |
 | §10 Workflow (9 steps) | Steps 1,3,5,6,8,9 ✅ · 2,4,7 conditional on chain config |
-| §11 Governance | Oracles ✅ · DAO (future) |
+| §11 Governance | Oracles ✅ · **auditor allowlist + admin-managed RBAC ✅ (new)** · DAO (future) |
 | §12 Roadmap | **Phase 1 ✅ · Phase 2 ≈80% · Phase 3 ≈30% · Phase 4 ❌** |
 
 ## 4. API keys — configured vs needed
@@ -49,6 +50,8 @@
 | `ALCHEMY_RPC_URL` | Polygon Amoy RPC gateway — required for **real on-chain commits** | ❌ **needed** (sign up free at alchemy.com, Polygon Amoy network) |
 | `CHAIN_PRIVATE_KEY` | Gas-paying wallet that finalizes oracle verdicts | ❌ **needed** (deployer/backend wallet, keep secret) |
 | `CONTRACT_ADDRESS` | Deployed `ESGRegistry` address (get via `forge script script/Deploy.s.sol`) | ❌ **needed** (not a key — deployment output) |
+| `ADMIN_ADDRESSES` | Wallets that bootstrap as `admin` (manage the auditor allowlist) | ✅ configured (dev key) — set to the real oracle authority in production |
+| `JWT_SECRET` | Signs session JWTs (HS256) | 🟡 dev default — **override** in any shared deployment |
 | — Pinecone/vector DB, OpenAI/Anthropic, OCR keys | ‑ | Not required — Groq covers AI; PyMuPDF is local |
 | — PostgreSQL credentials | local container | ✅ built-in defaults |
 | 🟡 *Optional future:* Polyscan API key (tx verification UI), SendGrid/Resend (notifications), Infura/QuickNode (RPC redundancy) | enhancement | Not required for the prototype |
@@ -64,18 +67,21 @@
 - **Form-based structured input** (SME path) — backend endpoint + frontend page.
 - **Expanded 39-KPI E/S/G extraction** (2026-09-24) — single source-of-truth KPI registry drives the LLM schema, the scoring engine, `GET /kpis` and all three frontend pages (upload, form, audit); sample report regenerated as a full E/S/G document.
 - **RAG-assisted extraction for large reports** (2026-09-30) — documents over ~18k chars are no longer truncated: chunked (~1k chars, line-aligned, 150-char overlap), embedded locally (fastembed + `BAAI/bge-small-en-v1.5`, no GPU/API key), retrieved per-KPI with a coverage-guarantee selection (every KPI's best chunk is reserved, then budget-capped by relevance), and extracted via the unchanged LLM call. Deterministic coverage-sweep fallback + merge when retrieval is sparse. Verified live on a **104,702-char synthetic report: 39/39 KPIs exact** in ~22s, single LLM request within the free-tier 8k-token budget (`extraction_mode` returned by `POST /report`). Docs added in `docs/`; stress asset via `scripts/make_large_sample_pdf.py`.
+- **RBAC — MetaMask login + auditor allowlist** (2026-09-30) — `POST /auth/nonce` issues a one-time challenge (10-min expiry, single active nonce, supersedes old); `POST /auth/verify` recovers the EIP-191 signer (eth_account), requires it to match the claimed address, and mints a role-scoped JWT (HS256, `ADMIN_ADDRESSES` env > `auditors` allowlist > participant). All mutating endpoints gated; `/audit/approve` additionally enforces session wallet == signing wallet; `submitted_by` + `extraction_mode` persisted for the audit trail. Frontend: sidebar wallet panel with role badge, gated upload/forms/audit/auditors pages, allowlist management UI. 41 backend tests green including full nonce→sign→verify→role unit coverage.
 
 ## 6. Gaps & next steps
 
 1. **Third-party ingestion API** — `POST /api/submit` (JSON/CSV from ERP/HR) + API-key authentication. *(whitepaper §5.1, §6)*
 2. **Real chain enablement** — deploy `ESGRegistry` to Amoy, set the three keys above. *(turns workflow steps 4 & 7 green)*
 3. **Comparison tooling** — per-company history + peer comparison for investors/regulators. *(Phase 2)*
-4. **RBAC** — MetaMask login + auditor allowlist (`POST /auth/nonce`, `/auth/verify`, `/auditors`). *(§9, §11)*
-5. **CSV upload endpoint** — emissions/energy logs. *(§5.1)*
-6. **Regulator tools & AI explainability** (Phase 3) — which KPI dragged the score, per-KPI benchmark context.
+4. **CSV upload endpoint** — emissions/energy logs. *(§5.1)*
+5. **Regulator tools & AI explainability** (Phase 3) — which KPI dragged the score, per-KPI benchmark context.
+6. **Auth hardening** — revocation list / short-TTL auditor tokens so allowlist changes take effect immediately; bind `company_id` to a wallet (company identity); DAO-style governance of the allowlist. *(§11, future)*
 
 ## 7. Demo data (current runtime DB)
 
 Reports in the audit queue: NOVA (#1, 61), SMPL (#2), MYCOMPANY (#3), RCHK2 (#4), FYP (#5), EVERGREEN (#6, form), NOVA39 (#7, full E/S/G sample PDF, 67), FYP39 (#8, 39-KPI form demo, 43). At least one report has completed the approved/verified flow via MetaMask. Legacy rows (#1–6) still display via the frontend's legacy key aliases.
 
-Live RAG-path smoke rows from 2026-09-30: NOVA #17 (single-pass, 67, 36/39 KPIs), HELIOS #18 (RAG round 1 — pre-coverage-guarantee, 59, 28/39), HELIOS #19 (RAG round 2 — coverage guarantee, 68, **39/39 KPIs exact**). #18 is superseded by #19 if the audit queue needs cleaning.
+RAG-path smoke rows from 2026-09-30: NOVA #17 (single-pass, 67, 36/39 KPIs), HELIOS #19 (RAG with coverage guarantee, 68, **39/39 KPIs exact**). Superseded row #18 was removed.
+
+RBAC demo state: `ADMIN_ADDRESSES` carries a dev admin key (see `backend/.env`); the `auth_nonces` and `auditors` tables exist via self-healing migration. The allowlist carries one seeded **Demo Auditor** for approving reports live — its signing key is saved outside the repo at `/tmp/opencode/demo_auditor_key.txt` alongside the dev admin key; add/remove more via `GET/POST/DELETE /auditors` with an admin session. The live auth e2e (`/tmp/opencode/live_auth_e2e.py`, **18/18 checks**) created temporary `AUTHTEST` reports (#20, #21) and two throwaway auditors while verifying the full nonce → sign → verify → allowlist → approve flow; those artifacts were deleted afterwards so the queue above stays clean.

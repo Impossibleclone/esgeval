@@ -1,33 +1,56 @@
 """SQLAlchemy ORM models.
 
-Central place for every persisted table used by the pipeline. The column DDL
-dictionary below is the single source of truth for the self-healing migration
-in :mod:`app.database` (keep model and DDL in sync).
+Central place for every persisted table used by the pipeline. The table/column
+DDL dictionary below is the single source of truth for the self-healing
+migration in :mod:`app.database` (keep model and DDL in sync).
 """
 
 import datetime
 
-from sqlalchemy import JSON, Column, DateTime, Integer, String
+from sqlalchemy import JSON, Boolean, Column, DateTime, Integer, String
 
 from app.database import Base
 
-
-# DDL for every column in ESGReport. Kept in sync with the model below.
-COLUMN_DDL = {
-    "id": "SERIAL PRIMARY KEY",
-    "company_id": "VARCHAR",
-    "cid": "VARCHAR",
-    "source": "VARCHAR",
-    "status": "VARCHAR DEFAULT 'PENDING'",
-    "provisional_score": "INTEGER",
-    "metrics": "JSON",
-    "score_breakdown": "JSON",
-    "auditor_address": "VARCHAR",
-    "auditor_signature": "TEXT",
-    "tx_hash": "VARCHAR",
-    "contract_address": "VARCHAR",
-    "timestamp": "TIMESTAMP",
+# DDL per table. ``init_db`` calls ``create_all`` for new tables, then
+# ``ensure_columns`` per table so a column added on an existing volume is
+# created via ALTER TABLE. Keep in sync with the models below.
+TABLE_COLUMN_DDL = {
+    "esg_reports": {
+        "id": "SERIAL PRIMARY KEY",
+        "company_id": "VARCHAR",
+        "cid": "VARCHAR",
+        "source": "VARCHAR",
+        "status": "VARCHAR DEFAULT 'PENDING'",
+        "provisional_score": "INTEGER",
+        "metrics": "JSON",
+        "score_breakdown": "JSON",
+        "auditor_address": "VARCHAR",
+        "auditor_signature": "TEXT",
+        "tx_hash": "VARCHAR",
+        "contract_address": "VARCHAR",
+        "timestamp": "TIMESTAMP",
+        "submitted_by": "VARCHAR",
+        "extraction_mode": "VARCHAR DEFAULT 'single_pass'",
+    },
+    "auth_nonces": {
+        "id": "SERIAL PRIMARY KEY",
+        "address": "VARCHAR",
+        "nonce": "VARCHAR",
+        "created_at": "TIMESTAMP",
+        "expires_at": "TIMESTAMP",
+        "used": "BOOLEAN DEFAULT FALSE",
+    },
+    "auditors": {
+        "id": "SERIAL PRIMARY KEY",
+        "address": "VARCHAR",
+        "label": "VARCHAR",
+        "added_by": "VARCHAR",
+        "created_at": "TIMESTAMP",
+    },
 }
+
+# Backwards-compatible alias for consumers of the old single-table dict.
+COLUMN_DDL = TABLE_COLUMN_DDL["esg_reports"]
 
 
 class ESGReport(Base):
@@ -48,3 +71,30 @@ class ESGReport(Base):
     tx_hash = Column(String, nullable=True)
     contract_address = Column(String, nullable=True)
     timestamp = Column(DateTime, default=datetime.datetime.utcnow)
+    submitted_by = Column(String, nullable=True)  # authenticated wallet address
+    extraction_mode = Column(String, nullable=True, default="single_pass")  # single_pass | rag | rag+fallback
+
+
+class AuthNonce(Base):
+    """One-time challenge issued to a wallet for MetaMask login."""
+
+    __tablename__ = "auth_nonces"
+
+    id = Column(Integer, primary_key=True, index=True)
+    address = Column(String, index=True)  # normalized lowercase
+    nonce = Column(String)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    expires_at = Column(DateTime, nullable=True)
+    used = Column(Boolean, default=False)
+
+
+class Auditor(Base):
+    """Allowlisted oracle addresses permitted to approve/verify reports."""
+
+    __tablename__ = "auditors"
+
+    id = Column(Integer, primary_key=True, index=True)
+    address = Column(String, index=True)  # normalized lowercase
+    label = Column(String, nullable=True)  # human name, e.g. "NIST Lead Auditor"
+    added_by = Column(String, nullable=True)  # admin wallet that added this auditor
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)

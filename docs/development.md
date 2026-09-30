@@ -30,6 +30,9 @@ Copy `backend/.env.example` → `backend/.env` and fill in:
 | `PINATA_API_KEY` / `PINATA_SECRET_API_KEY` | IPFS pinning (proof-of-existence) |
 | `GROQ_API_KEY` | LLM KPI extraction |
 | `ALCHEMY_RPC_URL` / `CHAIN_PRIVATE_KEY` / `CONTRACT_ADDRESS` | real on-chain commits (Polygon Amoy) — optional |
+| `ADMIN_ADDRESSES` | comma-separated wallets that bootstrap as `admin` (manage the auditor allowlist) |
+| `JWT_SECRET` | signs session JWTs — **change** outside local dev |
+| `JWT_TTL_HOURS` | session length (default 12) |
 
 The embedding model (`BAAI/bge-small-en-v1.5`) is downloaded once (~130MB) at
 backend startup and cached; the first large upload therefore does not stall.
@@ -51,7 +54,7 @@ backend startup and cached; the first large upload therefore does not stall.
 
 ```bash
 cd backend
-../.venv/bin/python -m pytest tests -q        # 23 tests, offline, fast
+../.venv/bin/python -m pytest tests -q        # 41 tests, offline, fast
 ```
 
 | File | Covers |
@@ -59,6 +62,8 @@ cd backend
 | `tests/test_api_smoke.py` | health/root/KPIs endpoints (import-time, no DB) |
 | `tests/test_scoring.py` | deterministic scoring + implied scores |
 | `tests/test_rag.py` | chunking, retrieval ranking, sweep, merge (pure functions — no model download) |
+| `tests/test_extraction_dispatch.py` | single-pass vs RAG dispatch + fallback merge |
+| `tests/test_auth.py` | nonce → EIP-191 sign → JWT, role resolution, allowlist, role gating |
 
 The RAG embedding model and LLM are **not** exercised by the suite; test them
 live via the sample reports below.
@@ -72,11 +77,15 @@ live via the sample reports below.
 .venv/bin/python scripts/make_large_sample_pdf.py      # HELIOS — large (~105k chars, RAG path)
 ```
 
-Then upload against the running backend:
+Then upload against the running backend. Mutating endpoints now require a
+session token (see [auth.md](auth.md)); obtain one by signing the nonce with a
+wallet (e.g. via `eth_account` in a script or the MetaMask flow in the UI):
 
 ```bash
-curl -s -F "company_id=NOVA" -F "file=@sample_reports/NOVA_ESG_Report_2024.pdf" http://localhost:8000/report
-curl -s -F "company_id=HELIOS" -F "file=@sample_reports/HELIOS_ESG_Report_2024_Large.pdf" http://localhost:8000/report
+curl -s -F "company_id=NOVA" -F "file=@sample_reports/NOVA_ESG_Report_2024.pdf" \
+  -H "Authorization: Bearer <JWT>" http://localhost:8000/report
+curl -s -F "company_id=HELIOS" -F "file=@sample_reports/HELIOS_ESG_Report_2024_Large.pdf" \
+  -H "Authorization: Bearer <JWT>" http://localhost:8000/report
 ```
 
 The HELIOS response should show `"extraction_mode": "rag"` (or
@@ -104,8 +113,11 @@ backend/app/
     scoring.py       deterministic benchmark scoring
     ipfs.py          Pinata pinning (bytes + JSON)
     blockchain.py    ESGRegistry commit + on-chain read (Web3)
+    auth.py          Phase 6 RBAC: nonce → EIP-191 verify → role JWT (PyJWT + eth_account)
   api/
     health.py kpis.py reports.py submissions.py audit.py history.py
+    auth.py auditors.py          # MetaMask login + allowlist management
+    deps.py                     # get_db + require_auth/require_roles (Bearer)
 tests/              pytest suite (offline)
 ```
 

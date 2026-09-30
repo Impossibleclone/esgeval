@@ -45,3 +45,23 @@ class FormSubmission(BaseModel):
     company_id: str = Field(min_length=1, max_length=64, description="Company identifier (e.g. NOVA)")
     metrics: FormMetrics
     reporting_period: str | None = Field(default=None, max_length=32, description="Optional reporting period, e.g. FY2024")
+
+
+class ChallengeRequest(BaseModel):
+    """Wallet asking for a sign-in nonce."""
+
+    address: str = Field(min_length=2, max_length=64, description="Ethereum wallet address")
+
+
+class VerifyRequest(BaseModel):
+    """Wallet submitting its MetaMask signature of the challenge nonce."""
+
+    address: str = Field(min_length=2, max_length=64, description="Ethereum wallet address")
+    signature: str = Field(min_length=2, description="EIP-191 personal_sign over the nonce message")
+
+
+class AuditorCreate(BaseModel):
+    """Admin adds an oracle address to the auditor allowlist."""
+
+    address: str = Field(min_length=2, max_length=64, description="Auditor wallet address")
+    label: str | None = Field(default=None, max_length=64, description="Human-readable name")
