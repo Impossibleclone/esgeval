@@ -350,8 +350,8 @@ export default function FormsPage() {
               <p className="text-sm text-slate-600">
                 Next step — an auditor reviews, signs with MetaMask and commits the verdict to Polygon.
               </p>
-              <Link to="/audit" className="btn-primary">
-                Review in audit dashboard <ArrowRight className="h-4 w-4" />
+              <Link to="/" className="btn-primary">
+                Back to overview <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
           </div>

@@ -67,6 +67,13 @@ identity is the person in the allowlist.
 
 ## Frontend
 
+- **Login-first app:** the SPA redirects to `/login` until a MetaMask session
+  exists. The login page explains the flow and the three roles; after signing
+  in, the user lands on a **role-aware Overview** (`/`): auditors/admins see
+  the audit queue and allowlist stats, everyone sees the submission
+  entry points. The sidebar navigation is filtered by role too —
+  participants never see Audit/Allowlist items, and the underlying pages
+  re-enforce the gate server-side regardless.
 - The sidebar shows an **Identity · RBAC** panel: connect → sign → role badge
   → sign out. The token lives in `localStorage`, attached to every request by
   an axios interceptor (`frontend/src/lib/auth.js`); a 401 clears it.

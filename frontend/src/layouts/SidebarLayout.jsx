@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { Leaf, UploadCloud, ClipboardCheck, ShieldCheck, Globe, UserCheck, Boxes, HardDrive, Wifi, WifiOff, Wallet, LogOut, Loader2 } from 'lucide-react';
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Leaf, LayoutDashboard, UploadCloud, ClipboardCheck, ShieldCheck, Globe, UserCheck, Boxes, HardDrive, Wifi, WifiOff, Wallet, LogOut, Loader2 } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { ShortAddress } from '../components/ui';
@@ -8,16 +8,20 @@ import { ShortAddress } from '../components/ui';
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const DEFAULT_ETHERSCAN = 'https://amoy.polygonscan.com/address';
 
+// `roles` = null → visible to every signed-in role; otherwise only those roles
+// (plus admins, who are a superset and always see everything).
 const navItems = [
-  { to: '/', icon: UploadCloud, label: 'Report Ingestion' },
-  { to: '/forms', icon: ClipboardCheck, label: 'Structured Entry' },
-  { to: '/audit', icon: ShieldCheck, label: 'Audit Dashboard' },
-  { to: '/auditors', icon: UserCheck, label: 'Auditors' },
-  { to: '/history', icon: Globe, label: 'Public Ledger' },
+  { to: '/', icon: LayoutDashboard, label: 'Overview', roles: null },
+  { to: '/upload', icon: UploadCloud, label: 'Report Ingestion', roles: null },
+  { to: '/forms', icon: ClipboardCheck, label: 'Structured Entry', roles: null },
+  { to: '/audit', icon: ShieldCheck, label: 'Audit Dashboard', roles: ['auditor'] },
+  { to: '/auditors', icon: UserCheck, label: 'Auditors', roles: ['auditor'] },
+  { to: '/history', icon: Globe, label: 'Public Ledger', roles: null },
 ];
 
 function WalletPanel() {
   const { user, checked, login, logout, roleMeta } = useAuth();
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -26,11 +30,17 @@ function WalletPanel() {
     setError(null);
     try {
       await login();
+      navigate('/');
     } catch (err) {
       setError(err?.response?.data?.detail || err?.message || 'Sign-in failed');
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
   };
 
   return (
@@ -64,7 +74,7 @@ function WalletPanel() {
               View on explorer
             </a>
             <button
-              onClick={logout}
+              onClick={handleLogout}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700"
             >
               <LogOut className="h-3 w-3" /> Sign out
@@ -102,6 +112,7 @@ function WalletPanel() {
 export default function SidebarLayout() {
   const [health, setHealth] = useState({ chain_configured: false, checked: false });
   const location = useLocation();
+  const { user } = useAuth();
 
   useEffect(() => {
     let mounted = true;
@@ -114,9 +125,15 @@ export default function SidebarLayout() {
     };
   }, []);
 
+  // Role-scoped navigation: auditors/admins (superset) see the audit &
+  // allowlist items; participants only see submission + public ledger.
+  const visibleNav = navItems.filter(
+    (n) => !n.roles || n.roles.includes(user?.role) || user?.role === 'admin',
+  );
+
   const current =
-    navItems.find((n) => (n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to))) ||
-    navItems[0];
+    visibleNav.find((n) => (n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to))) ||
+    visibleNav[0];
 
   return (
     <div className="flex min-h-screen bg-slate-50">
@@ -138,7 +155,7 @@ export default function SidebarLayout() {
         {/* Navigation */}
         <nav className="mt-2 flex-1 space-y-1 px-3">
           <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400">Workspace</p>
-          {navItems.map(({ to, icon: Icon, label }) => (
+          {visibleNav.map(({ to, icon: Icon, label }) => (
             <NavLink
               key={to}
               to={to}
