@@ -1,11 +1,14 @@
 """Phase 1 & 2 — report ingestion, listing and detail."""
 
+import time
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.config import settings
 from app.models import ESGReport
+from app.services import rag
 from app.services.extraction import extract_esg_metrics, extract_pdf_text
 from app.services.ipfs import pin_to_pinata
 from app.services.scoring import calculate_score
@@ -30,6 +33,43 @@ def serialize_report(r: ESGReport) -> dict:
     }
 
 
+def extract_report_metrics(text: str) -> tuple[dict, str]:
+    """Run KPI extraction, choosing the strategy by document size.
+
+    * Small-to-medium reports (≤ rag.SINGLE_PASS_CHARS): a single fast request
+      with the whole text — the original behaviour, unchanged.
+    * Large reports: RAG-assisted extraction — retrieve the KPI-relevant
+      sections (see app.services.rag), extract from that compact context, and
+      run a deterministic coverage sweep if retrieval comes back too sparse.
+
+    Returns ``(metrics, mode)`` where mode is ``single_pass``, ``rag`` or
+    ``rag+fallback`` — surfaced in the API response as extraction provenance.
+    """
+    if len(text) <= rag.SINGLE_PASS_CHARS:
+        return extract_esg_metrics(text), "single_pass"
+
+    # Large document → RAG path with graceful degradation.
+    try:
+        rag_metrics = extract_esg_metrics(rag.build_rag_context(text))
+    except Exception as exc:  # embed model download / retrieval failure
+        print(f"Warning: RAG extraction failed ({exc}); using coverage sweep.")
+        return extract_esg_metrics(rag.sweep_context(text)), "rag+fallback"
+
+    if sum(1 for v in rag_metrics.values() if v) >= rag.MIN_NONZERO_KPIS:
+        return rag_metrics, "rag"
+
+    print("RAG pass came back too sparse; merging with a coverage sweep.")
+    try:
+        # The fallback is a second LLM call; pace it so the back-to-back
+        # requests stay inside the free-tier 8k-token/minute budget.
+        time.sleep(40)
+        sweep_metrics = extract_esg_metrics(rag.sweep_context(text))
+    except Exception as exc:
+        print(f"Warning: coverage sweep failed ({exc}); keeping RAG result.")
+        return rag_metrics, "rag"
+    return rag.merge_extractions(rag_metrics, sweep_metrics), "rag+fallback"
+
+
 @router.post("/report")
 async def upload_report(
     company_id: str = Form(...),
@@ -44,8 +84,8 @@ async def upload_report(
     # 2. Extract text using PyMuPDF
     text = extract_pdf_text(file_bytes)
 
-    # 3. Extract KPIs via Groq/LangChain
-    metrics = extract_esg_metrics(text[:15000])
+    # 3. Extract KPIs via Groq/LangChain (fast path or RAG-assisted)
+    metrics, extraction_mode = extract_report_metrics(text)
 
     # 4. Deterministic benchmark scoring
     breakdown = calculate_score(metrics, benchmark_xlsx=settings.benchmark_xlsx)
@@ -72,6 +112,7 @@ async def upload_report(
         "metrics": metrics,
         "score_breakdown": breakdown,
         "report_id": report.id,
+        "extraction_mode": extraction_mode,
     }
 
 

@@ -43,7 +43,9 @@ class Settings:
         # --- Database ---
         self.database_url: str = os.getenv(
             "DATABASE_URL",
-            "postgresql://esg_user:esg_password@db:5432/esg_eval_db",
+            # psycopg2 pinned explicitly so the dialect survives SQLAlchemy's
+            # default-driver drift (newer versions default to psycopg v3).
+            "postgresql+psycopg2://esg_user:esg_password@db:5432/esg_eval_db",
         )
 
         # --- Benchmark workbook (esg.xlsx copy, read by the scoring engine) ---

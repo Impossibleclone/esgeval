@@ -1,0 +1,119 @@
+# Development
+
+How to run, test and extend the project.
+
+## Prerequisites
+
+- Docker + Docker Compose
+- Python 3.14 (local venv, for tests) — `backend/.venv/` already exists
+- No LLM/model/chain keys are required to run the **test suite** (tests are
+  offline by design); keys are only needed for live API calls.
+
+## Run the full stack
+
+```bash
+docker compose up -d
+```
+
+| Service | URL |
+|---|---|
+| Frontend (Vite) | http://localhost:5173 |
+| Backend (FastAPI, live reload via `--reload`) | http://localhost:8000 |
+| Postgres | localhost:5432 (`esg_user` / `esg_password` / `esg_eval_db`) |
+
+### Configuration
+
+Copy `backend/.env.example` → `backend/.env` and fill in:
+
+| Key | Purpose |
+|---|---|
+| `PINATA_API_KEY` / `PINATA_SECRET_API_KEY` | IPFS pinning (proof-of-existence) |
+| `GROQ_API_KEY` | LLM KPI extraction |
+| `ALCHEMY_RPC_URL` / `CHAIN_PRIVATE_KEY` / `CONTRACT_ADDRESS` | real on-chain commits (Polygon Amoy) — optional |
+
+The embedding model (`BAAI/bge-small-en-v1.5`) is downloaded once (~130MB) at
+backend startup and cached; the first large upload therefore does not stall.
+
+### Docker gotchas
+
+- **Backend live reload** can exit on rapid multi-file saves → restart with
+  `docker compose up -d backend`.
+- **Frontend rebuilds:** if the container predates `- /app/node_modules` (anon
+  volume) or a new Tailwind plugin, rebuild fresh:
+  ```bash
+  docker compose up -d --build --force-recreate --renew-anon-volumes
+  ```
+- **Adding backend dependencies** (e.g. `fastembed`): update
+  `backend/requirements.txt`, then `docker compose build backend` (a large
+  rebuild — run it in the background) and `docker compose up -d backend`.
+
+## Testing
+
+```bash
+cd backend
+../.venv/bin/python -m pytest tests -q        # 23 tests, offline, fast
+```
+
+| File | Covers |
+|---|---|
+| `tests/test_api_smoke.py` | health/root/KPIs endpoints (import-time, no DB) |
+| `tests/test_scoring.py` | deterministic scoring + implied scores |
+| `tests/test_rag.py` | chunking, retrieval ranking, sweep, merge (pure functions — no model download) |
+
+The RAG embedding model and LLM are **not** exercised by the suite; test them
+live via the sample reports below.
+
+## Live verification with sample reports
+
+`scripts/` generates test PDFs; both live in `sample_reports/`:
+
+```bash
+.venv/bin/python scripts/make_sample_pdf.py            # NOVA — small (~3.4k chars)
+.venv/bin/python scripts/make_large_sample_pdf.py      # HELIOS — large (~105k chars, RAG path)
+```
+
+Then upload against the running backend:
+
+```bash
+curl -s -F "company_id=NOVA" -F "file=@sample_reports/NOVA_ESG_Report_2024.pdf" http://localhost:8000/report
+curl -s -F "company_id=HELIOS" -F "file=@sample_reports/HELIOS_ESG_Report_2024_Large.pdf" http://localhost:8000/report
+```
+
+The HELIOS response should show `"extraction_mode": "rag"` (or
+`"rag+fallback"`) with many non-zero KPIs despite the report being far larger
+than the single-pass budget.
+
+> Gotcha: **no OCR.** PDFs whose text layer is missing (scanned images) extract
+> nothing. Sample PDFs use a real text layer.
+> Gotcha: the free-tier Groq limit is ~8k tokens/minute; the RAG context and
+> prompt are budgeted under this, and the rare fallback path is paced.
+
+## Code layout
+
+```
+backend/app/
+  main.py           FastAPI app, lifespan (DB init + embedding-model warmup)
+  config.py         env-driven settings + capability flags
+  database.py       engine/session + self-healing migrations
+  models.py         SQLAlchemy models (esg_reports) + column DDL
+  schemas.py        registry-generated pydantic schemas (ESGMetrics, FormSubmission)
+  services/
+    kpi_registry.py  39-KPI source of truth (drives extraction/scoring/RAG/UI)
+    extraction.py    PyMuPDF text + Groq structured-output extraction
+    rag.py           chunking → embeddings → retrieval → context/fallback
+    scoring.py       deterministic benchmark scoring
+    ipfs.py          Pinata pinning (bytes + JSON)
+    blockchain.py    ESGRegistry commit + on-chain read (Web3)
+  api/
+    health.py kpis.py reports.py submissions.py audit.py history.py
+tests/              pytest suite (offline)
+```
+
+## Contribution flow
+
+- `main` is the only branch; commits stay **local** unless a push is explicitly
+  requested.
+- Keep the registry, schemas, scoring and `/kpis` in sync — the registry is the
+  single source of truth.
+- API response keys consumed by the frontend (`frontend/src/data/kpis.js`,
+  pages) are contract: add new fields, don't rename existing ones.

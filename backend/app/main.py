@@ -3,6 +3,8 @@
 Run with: ``uvicorn app.main:app --host 0.0.0.0 --port 8000``
 """
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -21,7 +23,25 @@ def _init_db_best_effort() -> None:
 
 _init_db_best_effort()
 
-app = FastAPI(title="ESG Eval API", version="1.0.0")
+
+def _warmup_rag_model() -> None:
+    """Eagerly download/load the local embedding model at startup so the first
+    large-report upload does not stall on a ~130MB one-time download."""
+    try:
+        from app.services import rag
+
+        rag.warmup()
+    except Exception as exc:  # pragma: no cover - network-dependent
+        print(f"WARNING: embedding model warmup skipped: {exc}")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    _warmup_rag_model()
+    yield
+
+
+app = FastAPI(title="ESG Eval API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

@@ -63,6 +63,7 @@
 - Production-style backend package layout + `source` column migration + pytest suite.
 - **Form-based structured input** (SME path) — backend endpoint + frontend page.
 - **Expanded 39-KPI E/S/G extraction** (2026-09-24) — single source-of-truth KPI registry drives the LLM schema, the scoring engine, `GET /kpis` and all three frontend pages (upload, form, audit); sample report regenerated as a full E/S/G document.
+- **RAG-assisted extraction for large reports** (2026-09-30) — documents over ~18k chars are no longer truncated: chunked (~1k chars, line-aligned, 150-char overlap), embedded locally (fastembed + `BAAI/bge-small-en-v1.5`, no GPU/API key), retrieved per-KPI with a coverage-guarantee selection (every KPI's best chunk is reserved, then budget-capped by relevance), and extracted via the unchanged LLM call. Deterministic coverage-sweep fallback + merge when retrieval is sparse. Verified live on a **104,702-char synthetic report: 39/39 KPIs exact** in ~22s, single LLM request within the free-tier 8k-token budget (`extraction_mode` returned by `POST /report`). Docs added in `docs/`; stress asset via `scripts/make_large_sample_pdf.py`.
 
 ## 6. Gaps & next steps
 
@@ -76,3 +77,5 @@
 ## 7. Demo data (current runtime DB)
 
 Reports in the audit queue: NOVA (#1, 61), SMPL (#2), MYCOMPANY (#3), RCHK2 (#4), FYP (#5), EVERGREEN (#6, form), NOVA39 (#7, full E/S/G sample PDF, 67), FYP39 (#8, 39-KPI form demo, 43). At least one report has completed the approved/verified flow via MetaMask. Legacy rows (#1–6) still display via the frontend's legacy key aliases.
+
+Live RAG-path smoke rows from 2026-09-30: NOVA #17 (single-pass, 67, 36/39 KPIs), HELIOS #18 (RAG round 1 — pre-coverage-guarantee, 59, 28/39), HELIOS #19 (RAG round 2 — coverage guarantee, 68, **39/39 KPIs exact**). #18 is superseded by #19 if the audit queue needs cleaning.

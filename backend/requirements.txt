@@ -13,3 +13,4 @@ eth-account
 requests
 openpyxl
 pandas
+fastembed

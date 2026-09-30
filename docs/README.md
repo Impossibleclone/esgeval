@@ -1,0 +1,20 @@
+# Documentation
+
+Technical documentation for FYP-ESGEval — the Web2 + AI + Web3 ESG verification pipeline.
+
+## Index
+
+| Doc | What it covers |
+|---|---|
+| [architecture.md](architecture.md) | End-to-end pipeline: ingestion → AI → scoring → audit → blockchain → public retrieval. Service layout, data flow, repositories. |
+| [extraction-pipeline.md](extraction-pipeline.md) | **Phase 2 core.** How ESG KPIs are extracted from reports — the single-pass fast path and the new RAG-assisted path for large documents (chunking, local embeddings, retrieval, fallback). |
+| [kpi-registry.md](kpi-registry.md) | The 39-KPI E/S/G registry — the single source of truth driving extraction schemas, scoring, the API and the frontend. |
+| [api.md](api.md) | Every backend HTTP endpoint: request/response shapes, error behaviour. |
+| [development.md](development.md) | Running locally, testing, Docker gotchas, generating sample reports, deployment notes. |
+
+## Quick facts
+
+- **Stack:** FastAPI + SQLAlchemy + PostgreSQL · LangChain + Groq (LLM) · PyMuPDF (PDF text) · fastembed (local embeddings) · Pinata/IPFS · Web3.py + Polygon Amoy · React 19 + Vite + Ethers.
+- **Run it:** `docker compose up` → frontend `http://localhost:5173`, API `http://localhost:8000`.
+- **Tests:** `cd backend && ../.venv/bin/python -m pytest tests -q` → 23 passing (no DB/network required for the suite).
+- **Committed:** `main` branch, local-first (do not push unless asked).
