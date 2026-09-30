@@ -51,18 +51,39 @@ export async function connectSigner() {
   connectInFlight = true;
   try {
     const provider = new BrowserProvider(window.ethereum);
+
+    // If this origin is already approved, skip the prompt entirely. MetaMask
+    // rejects eth_requestAccounts with -32002 while ANY permission request for
+    // the origin is still pending — the classic cause is a popup from an
+    // earlier attempt that was dismissed but never cancelled, and it survives
+    // page refreshes. When an account is already unlocked we never send the
+    // prompt, so such a stale pending request can no longer block sign-in.
+    let accounts = [];
     try {
-      await provider.send('eth_requestAccounts', []);
-    } catch (err) {
-      const code = rpcCode(err);
-      if (code === -32002) {
-        throw new Error('MetaMask already has a connection request pending — approve or dismiss the open popup. If none is visible, refresh the page to clear the stale request, then click again.');
-      }
-      if (code === 4001 || err?.code === 'ACTION_REJECTED') {
-        throw new Error('The connection request was rejected in MetaMask. Click "Connect & sign in" to try again.');
-      }
-      throw err;
+      accounts = await provider.send('eth_accounts', []);
+    } catch {
+      accounts = [];
     }
+
+    if (accounts.length === 0) {
+      try {
+        await provider.send('eth_requestAccounts', []);
+      } catch (err) {
+        const code = rpcCode(err);
+        if (code === -32002) {
+          throw new Error(
+            'MetaMask has a connection request stuck in progress (this usually survives page refreshes). ' +
+            'Click the MetaMask fox icon — the pending Connect/Sign popup is still queued there — and approve or Cancel it. ' +
+            'Close any other tabs of this app, then try again.',
+          );
+        }
+        if (code === 4001 || err?.code === 'ACTION_REJECTED') {
+          throw new Error('The connection request was rejected in MetaMask. Click "Connect & sign in" to try again.');
+        }
+        throw err;
+      }
+    }
+
     const signer = await provider.getSigner();
     return { provider, signer, address: (await signer.getAddress()).toLowerCase() };
   } finally {

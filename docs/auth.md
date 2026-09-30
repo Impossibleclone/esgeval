@@ -77,13 +77,15 @@ identity is the person in the allowlist.
   report payload (unchanged), and now *also* the session JWT — both must be
   the same wallet.
 - **MetaMask connection** is centralized in `connectSigner()`
-  (`frontend/src/lib/auth.js`): it sends `eth_requestAccounts` exactly once
-  per attempt (guarded against re-entry), then resolves the signer. This
-  avoids MetaMask's `-32002 "already pending"` collision, which used to make
-  sign-in silently fail when a leftover connection popup from an earlier
-  attempt collided with a new click. If `-32002` still appears (e.g. a popup
-  dismissed but never resolved, or a second tab), the UI now explains it and
-  suggests refreshing the page to clear the stale request.
+  (`frontend/src/lib/auth.js`): it checks `eth_accounts` **first** and only
+  sends the `eth_requestAccounts` prompt when the origin is not yet approved
+  (guarded against re-entry). This avoids MetaMask's `-32002 "already
+  pending"` collision, which used to make sign-in silently fail when a
+  leftover connection popup from an earlier attempt (dismissed but never
+  cancelled — it survives page refreshes) collided with a new click. If
+  `-32002` still appears, the UI explains that the pending Connect/Sign
+  popup must be approved or cancelled from the MetaMask extension itself
+  (fox icon), and to close other tabs of the app.
 
 ## Security notes / future work
 
