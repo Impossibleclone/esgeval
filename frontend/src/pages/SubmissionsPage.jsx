@@ -1,0 +1,266 @@
+// Submissions — full operator view of every report in the pipeline.
+// Admins/auditors see everything; participants see only their own records
+// (server-side via `mine=true` — the API never leaks others' submissions).
+
+import { useEffect, useMemo, useState } from 'react';
+import {
+  FileText, Inbox, Loader2, ChevronDown, ChevronUp, User, Fingerprint, ShieldCheck, Link2,
+} from 'lucide-react';
+import { api } from '../lib/auth';
+import { useAuth } from '../context/AuthContext';
+import { PageHeader, ShortAddress, ScorePill } from '../components/ui';
+
+const DEFAULT_ETHERSCAN = 'https://amoy.polygonscan.com/address';
+
+const STATUS_META = {
+  PENDING: { label: 'Pending', cls: 'bg-slate-100 text-slate-600' },
+  AWAITING_AUDIT: { label: 'Awaiting audit', cls: 'bg-amber-50 text-amber-700' },
+  VERIFIED: { label: 'Verified', cls: 'bg-emerald-50 text-emerald-700' },
+};
+
+const MODE_META = {
+  single_pass: { label: 'Single-pass AI', cls: 'bg-sky-50 text-sky-700' },
+  rag: { label: 'RAG-assisted', cls: 'bg-violet-50 text-violet-700' },
+  'rag+fallback': { label: 'RAG + coverage sweep', cls: 'bg-fuchsia-50 text-fuchsia-700' },
+};
+
+const FILTERS = [
+  { id: 'ALL', label: 'All' },
+  { id: 'AWAITING_AUDIT', label: 'Awaiting audit' },
+  { id: 'VERIFIED', label: 'Verified' },
+  { id: 'PENDING', label: 'Pending' },
+];
+
+export default function SubmissionsPage() {
+  const { user } = useAuth();
+  const [rows, setRows] = useState([]);
+  const [status, setStatus] = useState('loading'); // loading | ready | error
+  const [filter, setFilter] = useState('ALL');
+  const [openId, setOpenId] = useState(null);
+
+  const mine = !user.isAuditor && !user.isAdmin;
+
+  const load = async () => {
+    setStatus('loading');
+    try {
+      const { data } = await api.get('/reports', { params: { status: 'ALL', mine: mine || undefined } });
+      setRows(data || []);
+      setStatus('ready');
+    } catch {
+      setStatus('error');
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, [mine]);
+
+  const filtered = useMemo(
+    () => (filter === 'ALL' ? rows : rows.filter((r) => r.status === filter)),
+    [rows, filter],
+  );
+
+  return (
+    <div>
+      <PageHeader
+        icon={FileText}
+        title="Submissions"
+        description={
+          mine
+            ? 'Every report and form your wallet has submitted — status, score and on-chain provenance.'
+            : 'Every report in the pipeline, newest first — extraction mode, score, verdict and on-chain provenance.'
+        }
+      />
+
+      {/* Filters */}
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        {FILTERS.map((f) => {
+          const count = f.id === 'ALL' ? rows.length : rows.filter((r) => r.status === f.id).length;
+          return (
+            <button
+              key={f.id}
+              onClick={() => setFilter(f.id)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                filter === f.id
+                  ? 'bg-slate-900 text-white'
+                  : 'border border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
+              }`}
+            >
+              {f.label}
+              <span className={`rounded-full px-1.5 text-[10px] ${filter === f.id ? 'bg-white/20' : 'bg-slate-100 text-slate-400'}`}>{count}</span>
+            </button>
+          );
+        })}
+        {mine && (
+          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-medium text-slate-500">
+            <User className="h-3 w-3" /> Showing your submissions only
+          </span>
+        )}
+      </div>
+
+      {/* List */}
+      {status === 'loading' && (
+        <div className="card flex items-center justify-center gap-2 p-10 text-sm text-slate-400">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading submissions…
+        </div>
+      )}
+      {status === 'error' && (
+        <div className="card p-10 text-center text-sm text-red-600">Could not load submissions.</div>
+      )}
+      {status === 'ready' && !filtered.length && (
+        <div className="card flex flex-col items-center gap-2 p-10 text-center">
+          <Inbox className="h-8 w-8 text-slate-300" />
+          <p className="text-sm font-semibold text-slate-600">No submissions{filter !== 'ALL' ? ` in “${filter}”` : ''}</p>
+          <p className="text-xs text-slate-400">
+            {mine
+              ? 'Upload a report (Report Ingestion) or use the structured form (Structured Entry) to get started.'
+              : 'Nothing here yet — submissions will appear as they flow through the pipeline.'}
+          </p>
+        </div>
+      )}
+
+      <div className="space-y-3">
+        {filtered.map((r) => (
+          <SubmissionRow key={r.id} row={r} open={openId === r.id} onToggle={() => setOpenId(openId === r.id ? null : r.id)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SubmissionRow({ row, open, onToggle }) {
+  const meta = STATUS_META[row.status] || STATUS_META.PENDING;
+  const mode = MODE_META[row.extraction_mode];
+  const onchain = Boolean(row.contract_address);
+  const sourceLabel = row.source === 'form' ? 'Structured form' : 'AI extraction';
+
+  return (
+    <div className="card overflow-hidden">
+      <button onClick={onToggle} className="flex w-full flex-wrap items-center gap-4 px-6 py-4 text-left transition-colors hover:bg-slate-50">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+          <FileText className="h-5 w-5" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-bold text-slate-900">{row.company_id}</p>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.cls}`}>{meta.label}</span>
+            {onchain && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700 ring-1 ring-inset ring-violet-200">
+                <ShieldCheck className="h-3 w-3" /> On-chain
+              </span>
+            )}
+          </div>
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+            <span>#{row.id}</span>
+            <span>{sourceLabel}</span>
+            {row.timestamp && <span>{new Date(row.timestamp).toLocaleString()}</span>}
+            <span className="inline-flex items-center gap-1">
+              <Fingerprint className="h-3 w-3" />
+              {mode ? mode.label : row.extraction_mode || '—'}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <User className="h-3 w-3" />
+              <ShortAddress address={row.submitted_by} />
+            </span>
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          <ScorePill score={row.provisional_score} />
+          {open ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
+        </div>
+      </button>
+
+      {open && (
+        <div className="border-t border-slate-100 bg-slate-50/60 px-6 py-5">
+          <div className="grid gap-5 lg:grid-cols-2">
+            {/* Score breakdown */}
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Score breakdown</p>
+              {row.score_breakdown ? (
+                <div className="mt-2 space-y-2">
+                  <PillarBar label="Environment" value={row.score_breakdown.pillar_scores?.E} />
+                  <PillarBar label="Social" value={row.score_breakdown.pillar_scores?.S} />
+                  <PillarBar label="Governance" value={row.score_breakdown.pillar_scores?.G} />
+                  <div className="flex items-center justify-between pt-1 text-[11px] text-slate-400">
+                    <span>Implied</span>
+                    <span className="font-mono font-semibold text-slate-600">{row.score_breakdown.implied_final}</span>
+                    <span>Industry index</span>
+                    <span className="font-mono font-semibold text-slate-600">{row.score_breakdown.industry_index}</span>
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-2 text-xs text-slate-400">Score not computed yet.</p>
+              )}
+            </div>
+
+            {/* Verdict + provenance */}
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Verdict & provenance</p>
+              <div className="mt-2 space-y-2 text-xs text-slate-600">
+                <KV k="Status" v={row.status} />
+                <KV k="Source" v={sourceLabel} />
+                <KV k="Extraction mode" v={mode ? mode.label : (row.extraction_mode || 'single_pass')} />
+                <KV k="Submitted by" v={row.submitted_by ? <a className="font-mono text-emerald-600 hover:underline" href={`${DEFAULT_ETHERSCAN}/${row.submitted_by}`} target="_blank" rel="noopener noreferrer"><ShortAddress address={row.submitted_by} /></a> : '—'} />
+                <KV k="Auditor" v={row.auditor_address ? <a className="font-mono text-emerald-600 hover:underline" href={`${DEFAULT_ETHERSCAN}/${row.auditor_address}`} target="_blank" rel="noopener noreferrer"><ShortAddress address={row.auditor_address} /></a> : '—'} />
+                <KV k="IPFS CID" v={row.cid ? <span className="font-mono">{row.cid.slice(0, 20)}…</span> : '—'} />
+                <KV
+                  k="Tx hash"
+                  v={row.tx_hash ? (
+                    <a className="inline-flex items-center gap-1 font-mono text-emerald-600 hover:underline" href={`https://amoy.polygonscan.com/tx/${row.tx_hash}`} target="_blank" rel="noopener noreferrer">
+                      <ShortAddress address={row.tx_hash} /> <Link2 className="h-3 w-3" />
+                    </a>
+                  ) : '—'}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Metric snapshot */}
+          {row.metrics && Object.keys(row.metrics).length > 0 && (
+            <div className="mt-5">
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+                Extracted metrics ({Object.keys(row.metrics).length})
+              </p>
+              <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-3 lg:grid-cols-4">
+                {Object.entries(row.metrics)
+                  .filter(([, v]) => Number(v) > 0)
+                  .sort((a, b) => Number(b[1]) - Number(a[1]))
+                  .slice(0, 12)
+                  .map(([k, v]) => (
+                    <div key={k} className="flex items-baseline justify-between gap-2 rounded-lg bg-white px-3 py-1.5 ring-1 ring-inset ring-slate-100">
+                      <span className="truncate text-[10px] font-medium text-slate-500">{k.replace(/_/g, ' ')}</span>
+                      <span className="shrink-0 font-mono text-xs font-bold text-slate-700">{v}</span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PillarBar({ label, value }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="w-24 shrink-0 text-[11px] font-medium text-slate-500">{label}</span>
+      <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200">
+        <div
+          className={`h-full rounded-full ${value >= 70 ? 'bg-emerald-500' : value >= 40 ? 'bg-amber-500' : 'bg-red-500'}`}
+          style={{ width: `${Math.max(0, Math.min(100, value ?? 0))}%` }}
+        />
+      </div>
+      <span className="w-8 shrink-0 text-right font-mono text-xs font-bold text-slate-700">{value ?? '—'}</span>
+    </div>
+  );
+}
+
+function KV({ k, v }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{k}</span>
+      <span className="text-right text-slate-700">{v}</span>
+    </div>
+  );
+}

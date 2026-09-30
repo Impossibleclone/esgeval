@@ -65,3 +65,9 @@ class AuditorCreate(BaseModel):
 
     address: str = Field(min_length=2, max_length=64, description="Auditor wallet address")
     label: str | None = Field(default=None, max_length=64, description="Human-readable name")
+
+
+class AdminCreate(BaseModel):
+    """Admin grants the admin role to another wallet (runtime, no env edit)."""
+
+    address: str = Field(min_length=2, max_length=64, description="Admin wallet address")

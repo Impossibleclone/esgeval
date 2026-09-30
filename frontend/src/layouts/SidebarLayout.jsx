@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Leaf, LayoutDashboard, UploadCloud, ClipboardCheck, ShieldCheck, Globe, UserCheck, Boxes, HardDrive, Wifi, WifiOff, Wallet, LogOut, Loader2 } from 'lucide-react';
+import { Leaf, LayoutDashboard, UploadCloud, ClipboardCheck, ShieldCheck, Globe, UserCheck, Boxes, HardDrive, Wifi, WifiOff, Wallet, LogOut, Loader2, FileText, BookOpen, Activity } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { ShortAddress } from '../components/ui';
@@ -8,16 +8,37 @@ import { ShortAddress } from '../components/ui';
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const DEFAULT_ETHERSCAN = 'https://amoy.polygonscan.com/address';
 
-// `roles` = null → visible to every signed-in role; otherwise only those roles
-// (plus admins, who are a superset and always see everything).
-const navItems = [
-  { to: '/', icon: LayoutDashboard, label: 'Overview', roles: null },
-  { to: '/upload', icon: UploadCloud, label: 'Report Ingestion', roles: null },
-  { to: '/forms', icon: ClipboardCheck, label: 'Structured Entry', roles: null },
-  { to: '/audit', icon: ShieldCheck, label: 'Audit Dashboard', roles: ['auditor'] },
-  { to: '/auditors', icon: UserCheck, label: 'Auditors', roles: ['auditor'] },
-  { to: '/history', icon: Globe, label: 'Public Ledger', roles: null },
+// Navigation grouped into sections. `roles` = null → visible to every signed-in
+// role; otherwise only those roles (admins are a superset and see everything).
+const navSections = [
+  {
+    title: 'Workspace',
+    items: [
+      { to: '/', icon: LayoutDashboard, label: 'Overview', roles: null },
+      { to: '/upload', icon: UploadCloud, label: 'Report Ingestion', roles: null },
+      { to: '/forms', icon: ClipboardCheck, label: 'Structured Entry', roles: null },
+    ],
+  },
+  {
+    title: 'Governance',
+    items: [
+      { to: '/audit', icon: ShieldCheck, label: 'Audit Dashboard', roles: ['auditor'] },
+      { to: '/roles', icon: UserCheck, label: 'Users & Roles', roles: ['auditor'] },
+      { to: '/submissions', icon: FileText, label: 'Submissions', roles: null },
+    ],
+  },
+  {
+    title: 'Explore',
+    items: [
+      { to: '/history', icon: Globe, label: 'Public Ledger', roles: null },
+      { to: '/kpis', icon: BookOpen, label: 'KPI Registry', roles: null },
+      { to: '/status', icon: Activity, label: 'System Status', roles: null },
+    ],
+  },
 ];
+
+// Flat list for header title resolution.
+const allNavItems = navSections.flatMap((s) => s.items);
 
 function WalletPanel() {
   const { user, checked, login, logout, roleMeta } = useAuth();
@@ -82,7 +103,7 @@ function WalletPanel() {
           </div>
           <p className="mt-2 text-[10px] leading-relaxed text-slate-400">
             {user.isAdmin
-              ? 'Admin — you can manage the auditor allowlist.'
+              ? 'Admin — you manage users, roles and governance settings.'
               : user.isAuditor
                 ? 'Allowlisted auditor — you can approve reports.'
                 : 'Participant — you can upload reports and submit forms.'}
@@ -100,7 +121,7 @@ function WalletPanel() {
           </button>
           <p className="mt-2 text-[10px] leading-relaxed text-slate-400">
             Sign a nonce with MetaMask to prove your wallet. Auditors approve
-            reports; admins manage the allowlist.
+            reports; admins manage users, roles and governance.
           </p>
           {error && <p className="mt-2 text-[10px] font-medium text-red-600">{error}</p>}
         </>
@@ -125,11 +146,15 @@ export default function SidebarLayout() {
     };
   }, []);
 
-  // Role-scoped navigation: auditors/admins (superset) see the audit &
-  // allowlist items; participants only see submission + public ledger.
-  const visibleNav = navItems.filter(
-    (n) => !n.roles || n.roles.includes(user?.role) || user?.role === 'admin',
-  );
+  // Role-scoped navigation: auditors/admins (superset) see the governance
+  // items; participants only see submission + public ledger + explore.
+  const visibleSections = navSections
+    .map((s) => ({
+      ...s,
+      items: s.items.filter((n) => !n.roles || n.roles.includes(user?.role) || user?.role === 'admin'),
+    }))
+    .filter((s) => s.items.length > 0);
+  const visibleNav = visibleSections.flatMap((s) => s.items);
 
   const current =
     visibleNav.find((n) => (n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to))) ||
@@ -153,36 +178,42 @@ export default function SidebarLayout() {
         </div>
 
         {/* Navigation */}
-        <nav className="mt-2 flex-1 space-y-1 px-3">
-          <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400">Workspace</p>
-          {visibleNav.map(({ to, icon: Icon, label }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) =>
-                `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all ${
-                  isActive
-                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-100'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <span
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                      isActive
-                        ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-500/40'
-                        : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200 group-hover:text-slate-700'
-                    }`}
+        <nav className="mt-2 flex-1 space-y-4 px-3">
+          {visibleSections.map((section) => (
+            <div key={section.title}>
+              <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400">{section.title}</p>
+              <div className="space-y-1">
+                {section.items.map(({ to, icon: Icon, label }) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    end={to === '/'}
+                    className={({ isActive }) =>
+                      `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all ${
+                        isActive
+                          ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-100'
+                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      }`
+                    }
                   >
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  {label}
-                </>
-              )}
-            </NavLink>
+                    {({ isActive }) => (
+                      <>
+                        <span
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                            isActive
+                              ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-500/40'
+                              : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200 group-hover:text-slate-700'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4" />
+                        </span>
+                        {label}
+                      </>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
+            </div>
           ))}
         </nav>
 

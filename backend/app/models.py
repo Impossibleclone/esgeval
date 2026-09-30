@@ -47,6 +47,12 @@ TABLE_COLUMN_DDL = {
         "added_by": "VARCHAR",
         "created_at": "TIMESTAMP",
     },
+    "admins": {
+        "id": "SERIAL PRIMARY KEY",
+        "address": "VARCHAR",
+        "added_by": "VARCHAR",
+        "created_at": "TIMESTAMP",
+    },
 }
 
 # Backwards-compatible alias for consumers of the old single-table dict.
@@ -97,4 +103,22 @@ class Auditor(Base):
     address = Column(String, index=True)  # normalized lowercase
     label = Column(String, nullable=True)  # human name, e.g. "NIST Lead Auditor"
     added_by = Column(String, nullable=True)  # admin wallet that added this auditor
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+
+class Admin(Base):
+    """Runtime admin wallets.
+
+    `ADMIN_ADDRESSES` in the environment bootstraps the first admins; after
+    that, wallets can be granted/revoked here (in-app) without touching config.
+    A wallet that appears in the environment *and* the table is equivalent —
+    the env bootstrap cannot be removed through the API (it returns 409) so a
+    misconfigured runtime can never lock the last administrator out.
+    """
+
+    __tablename__ = "admins"
+
+    id = Column(Integer, primary_key=True, index=True)
+    address = Column(String, index=True)  # normalized lowercase
+    added_by = Column(String, nullable=True)  # wallet that granted this role
     created_at = Column(DateTime, default=datetime.datetime.utcnow)

@@ -9,7 +9,7 @@ allowlist**, and every wallet proves itself by signing a nonce with **MetaMask
 
 | Role | How you get it | Can do |
 |---|---|---|
-| `admin` | wallet listed in `ADMIN_ADDRESSES` env | everything, including managing the auditor allowlist |
+| `admin` | bootstrapped in `ADMIN_ADDRESSES` env **or** granted at runtime by another admin (`POST /admins`) | everything, including managing auditors & admins |
 | `auditor` | wallet added by an admin (`POST /auditors`) | approve reports (`POST /audit/approve`), view allowlist |
 | `participant` | any verified wallet | upload reports (`POST /report`), submit forms (`POST /submit_form`), read public data |
 
@@ -51,19 +51,29 @@ stay anonymous — the public ledger is a feature, per the whitepaper.
 | `POST /report`, `POST /submit_form` | any authenticated wallet (submitter is recorded as `submitted_by`) |
 | `POST /audit/approve` | `auditor` role **and** the session wallet must equal the signing wallet in the approval payload |
 | `GET/POST/DELETE /auditors` | view: auditor/admin · write: admin |
+| `GET/POST/DELETE /admins` | view: auditor/admin · write: admin (bootstrap env admins are not removable → 409) |
+| `GET /system/status` | `admin` |
 
 The `session wallet == signing wallet` rule on audit approval stops a signed
 payload from being replayed by a different logged-in wallet — the oracle
 identity is the person in the allowlist.
 
-## Auditors allowlist
+## Auditors & Admins allowlists
 
-- Bootstrap: an admin is any address in `ADMIN_ADDRESSES` (comma-separated,
+- **Bootstrap:** an admin is any address in `ADMIN_ADDRESSES` (comma-separated,
   from `backend/.env`). In a real deployment set this to the deployer/oracle
-  authority's wallet.
-- Admins add/remove oracle wallets via the Auditors page (`/auditors` UI) or
-  the API. Only allowlisted wallets resolve to the `auditor` role and can
-  approve.
+  authority's wallet. Bootstrap admins are always admin and cannot be removed
+  through the API (409), so a runtime mistake can never lock the last
+  administrator out.
+- **Runtime:** admins grant/revoke the admin role in-app (`POST/DELETE
+  /admins`, stored in the `admins` table) — no config file edits. A wallet is
+  admin if it is bootstrapped **or** in the table. Removing the last admin
+  (when there is no env fallback) is refused (409).
+- Admins add/remove oracle wallets via the **Users & Roles** page (`/roles`
+  UI) or the API. Only allowlisted wallets resolve to the `auditor` role and
+  can approve.
+- Role changes bake into the JWT at sign-in — a granted/revoked wallet must
+  sign out and sign back in to pick up the change.
 
 ## Frontend
 
@@ -78,8 +88,15 @@ identity is the person in the allowlist.
   → sign out. The token lives in `localStorage`, attached to every request by
   an axios interceptor (`frontend/src/lib/auth.js`); a 401 clears it.
 - Upload/Form pages disable submit until signed in.
-- Audit dashboard is gated to allowlisted auditors; the Auditors page to
-  admins (read-only for auditors).
+- Audit dashboard is gated to allowlisted auditors; the **Users & Roles**
+  page (`/roles`) to admins (read-only for auditors). It manages both the
+  auditor allowlist and the runtime admin list in one screen.
+- Every workspace page is operated from the app: **Submissions** (`/submissions`,
+  full pipeline with filters, score breakdowns, verdict & provenance — participants
+  are scoped server-side to their own records), **KPI Registry** (`/kpis`, the live
+  39-KPI register served by the backend) and **System Status** (`/status`, admin
+  integration/config picture; everyone gets the public `/health` baseline).
+  Secrets are never rendered — only whether each capability is configured.
 - `POST /audit/approve` still requires the MetaMask wallet signature over the
   report payload (unchanged), and now *also* the session JWT — both must be
   the same wallet.

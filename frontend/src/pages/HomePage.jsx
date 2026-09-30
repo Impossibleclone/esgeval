@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   UploadCloud, ClipboardCheck, ShieldCheck, UserCheck, ArrowRight,
-  LayoutDashboard, FileSearch, CheckCircle2, Lock,
+  LayoutDashboard, FileSearch, CheckCircle2, Lock, Activity,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/auth';
@@ -69,7 +69,7 @@ export default function HomePage() {
             </Link>
           )}
           {user.isAdmin && (
-            <Link to="/auditors" className="transition-opacity hover:opacity-90">
+            <Link to="/roles" className="transition-opacity hover:opacity-90">
               <StatCard
                 icon={UserCheck}
                 label="Allowlisted auditors"
@@ -126,6 +126,23 @@ export default function HomePage() {
           </p>
         </Link>
 
+        <Link
+          to="/submissions"
+          className="group rounded-2xl border border-slate-200 bg-white p-5 transition-shadow hover:shadow-md"
+        >
+          <div className="flex items-start justify-between">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-50 text-slate-600">
+              <FileSearch className="h-5 w-5" />
+            </span>
+            <ArrowRight className="h-4 w-4 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-500" />
+          </div>
+          <p className="mt-4 text-sm font-semibold text-slate-900">Submissions</p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-500">
+            Every report in the pipeline with score breakdowns, extraction mode and on-chain
+            provenance. Participants see their own; auditors see the whole ledger.
+          </p>
+        </Link>
+
         {user.isAuditor && (
           <Link
             to="/audit"
@@ -148,7 +165,7 @@ export default function HomePage() {
 
         {user.isAdmin && (
           <Link
-            to="/auditors"
+            to="/roles"
             className="group rounded-2xl border border-slate-200 bg-white p-5 transition-shadow hover:shadow-md"
           >
             <div className="flex items-start justify-between">
@@ -157,10 +174,29 @@ export default function HomePage() {
               </span>
               <ArrowRight className="h-4 w-4 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-violet-500" />
             </div>
-            <p className="mt-4 text-sm font-semibold text-slate-900">Auditors & Allowlist</p>
+            <p className="mt-4 text-sm font-semibold text-slate-900">Users & Roles</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Grant or revoke the auditor role. Only allowlisted wallets can finalize verdicts
-              — that check happens server-side, not just in the UI.
+              Grant or revoke the auditor and admin roles in-app — no config edits. Only
+              allowlisted wallets can finalize verdicts; checks are server-side.
+            </p>
+          </Link>
+        )}
+
+        {user.isAdmin && (
+          <Link
+            to="/status"
+            className="group rounded-2xl border border-slate-200 bg-white p-5 transition-shadow hover:shadow-md"
+          >
+            <div className="flex items-start justify-between">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+                <Activity className="h-5 w-5" />
+              </span>
+              <ArrowRight className="h-4 w-4 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-500" />
+            </div>
+            <p className="mt-4 text-sm font-semibold text-slate-900">System Status</p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+              One screen for the whole stack — integrations, benchmark workbook, auth
+              hardening and live counts.
             </p>
           </Link>
         )}

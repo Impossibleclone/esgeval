@@ -5,7 +5,7 @@ import time
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, require_auth
+from app.api.deps import get_db, require_auth, require_auth_optional
 from app.config import settings
 from app.models import ESGReport
 from app.services import rag
@@ -123,8 +123,29 @@ async def upload_report(
 
 
 @router.get("/reports")
-async def get_reports(status: str = "AWAITING_AUDIT", db: Session = Depends(get_db)):
-    reports = db.query(ESGReport).filter(ESGReport.status == status).all()
+async def get_reports(
+    status: str = "AWAITING_AUDIT",
+    mine: bool = False,
+    db: Session = Depends(get_db),
+    wallet: dict | None = Depends(require_auth_optional),
+):
+    """List reports, newest first.
+
+    ``status`` filters by pipeline stage; use ``ALL`` for everything.
+    ``mine=true`` narrows to the authenticated wallet's own submissions
+    (participants see only their own records on the Submissions page).
+    """
+    query = db.query(ESGReport)
+    if status and status.upper() != "ALL":
+        query = query.filter(ESGReport.status == status.upper())
+    if mine:
+        if not wallet:
+            raise HTTPException(
+                status_code=401,
+                detail="Authentication required to list your submissions.",
+            )
+        query = query.filter(ESGReport.submitted_by == wallet["sub"])
+    reports = query.order_by(ESGReport.id.desc()).all()
     return [serialize_report(r) for r in reports]
 
 

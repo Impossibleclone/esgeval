@@ -88,6 +88,28 @@ Requires auth. Returns the token's `{ wallet, role, is_auditor, is_admin }`.
   allowlisted.
 - `DELETE` — admin removes; 404 if not present.
 
+### `GET /admins` · `POST /admins` · `DELETE /admins/{address}`
+
+Runtime admin management — grants the `admin` role without editing
+`ADMIN_ADDRESSES` (which remains the bootstrap source of trust).
+
+- `GET` — admin wallets (auditor/admin). Returns
+  `{ count, admins: [{ address, source: "bootstrap" | "runtime", added_by,
+  created_at }] }`. Bootstrap (env) entries come first and have no provenance
+  columns.
+- `POST` — admin grants `{ "address": "0x…" }` (409 duplicate / already
+  bootstrapped).
+- `DELETE` — admin revokes a **runtime** admin only; bootstrap env admins are
+  not removable (409). Removing the last admin when no env fallback exists is
+  refused (409).
+
+### `GET /system/status`
+
+**Requires admin.** Read-only operational picture for the Status page: DB
+connectivity, integration flags (IPFS/AI/chain), benchmark workbook presence,
+auth hardening flags and live DB counts. Secrets are never returned, only
+whether each capability is configured.
+
 ## Reports
 
 ### `POST /report` — PDF upload
@@ -122,11 +144,19 @@ deterministic scoring → `esg_reports` row with `status=AWAITING_AUDIT`.
 `extraction_mode` is `single_pass` | `rag` | `rag+fallback` — extraction
 provenance for the audit trail.
 
-### `GET /reports?status=AWAITING_AUDIT`
+### `GET /reports?status=AWAITING_AUDIT&mine=false`
 
-List reports in a given status. Each item: `id, company_id, cid, source,
-status, provisional_score, metrics, score_breakdown, auditor_address, tx_hash,
-contract_address, submitted_by, extraction_mode, timestamp`.
+List reports, **newest first**. Parameters:
+
+- `status` — pipeline stage filter: `PENDING` | `AWAITING_AUDIT` | `VERIFIED`,
+  or `ALL` for every record (default `AWAITING_AUDIT`).
+- `mine` — `true` narrows to the authenticated wallet's own submissions
+  (401 without a token). The frontend uses it to scope participants to their
+  own records while auditors/admins see the whole ledger.
+
+Each item: `id, company_id, cid, source, status, provisional_score, metrics,
+score_breakdown, auditor_address, tx_hash, contract_address, submitted_by,
+extraction_mode, timestamp`.
 
 ### `GET /report/{report_id}`
 

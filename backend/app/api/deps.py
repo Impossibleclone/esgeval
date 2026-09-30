@@ -17,7 +17,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.database import get_db
 from app.services.auth import decode_token
 
-__all__ = ["get_db", "require_auth", "require_roles"]
+__all__ = ["get_db", "require_auth", "require_auth_optional", "require_roles"]
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -38,6 +38,20 @@ def require_auth(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired session token.",
         ) from exc
+
+
+def require_auth_optional(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+) -> dict | None:
+    """Like ``require_auth`` but anonymous requests yield ``None`` instead of
+    401 — for endpoints that are richer when authenticated (e.g. ``mine=true``
+    on GET /reports) without breaking their public baseline."""
+    if credentials is None or not credentials.credentials:
+        return None
+    try:
+        return decode_token(credentials.credentials)
+    except jwt.PyJWTError:
+        return None
 
 
 def require_roles(*roles: str):

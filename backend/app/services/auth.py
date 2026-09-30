@@ -30,7 +30,7 @@ from eth_account.messages import encode_defunct
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Auditor, AuthNonce
+from app.models import Admin, Auditor, AuthNonce
 
 #: How long a nonce stays valid before it expires, and how long a JWT lives.
 NONCE_TTL_MINUTES = 10
@@ -120,7 +120,7 @@ def verify_challenge(db: Session, address: str, signature: str) -> tuple[str, st
 def resolve_role(db: Session, address: str) -> str:
     """Deterministic role resolution: admin > auditor > participant."""
     addr = normalize_address(address)
-    if addr in settings.admin_addresses:
+    if is_admin(db, addr):
         return "admin"
     if is_auditor(db, addr):
         return "auditor"
@@ -132,6 +132,14 @@ def is_auditor(db: Session, address: str) -> bool:
     return (
         db.query(Auditor).filter(Auditor.address == addr).first() is not None
     )
+
+
+def is_admin(db: Session, address: str) -> bool:
+    """Admin = env bootstrap (`ADMIN_ADDRESSES`) OR runtime `admins` table."""
+    addr = normalize_address(address)
+    if addr in settings.admin_addresses:
+        return True
+    return db.query(Admin).filter(Admin.address == addr).first() is not None
 
 
 def decode_token(token: str) -> dict:

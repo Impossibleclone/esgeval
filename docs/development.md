@@ -57,7 +57,7 @@ backend startup and cached; the first large upload therefore does not stall.
 
 ```bash
 cd backend
-../.venv/bin/python -m pytest tests -q        # 41 tests, offline, fast
+../.venv/bin/python -m pytest tests -q        # 53 tests, offline, fast
 ```
 
 | File | Covers |

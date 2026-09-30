@@ -5,7 +5,10 @@ import LoginPage from './pages/LoginPage';
 import UploadPage from './pages/UploadPage';
 import FormsPage from './pages/FormsPage';
 import AuditPage from './pages/AuditPage';
-import AuditorsPage from './pages/AuditorsPage';
+import UsersRolesPage from './pages/UsersRolesPage';
+import SubmissionsPage from './pages/SubmissionsPage';
+import KpiRegistryPage from './pages/KpiRegistryPage';
+import SystemStatusPage from './pages/SystemStatusPage';
 import PublicHistoryPage from './pages/PublicHistoryPage';
 import { AuthProvider, useAuth } from './context/AuthContext';
 
@@ -40,7 +43,11 @@ function App() {
             <Route path="/upload" element={<UploadPage />} />
             <Route path="/forms" element={<FormsPage />} />
             <Route path="/audit" element={<AuditPage />} />
-            <Route path="/auditors" element={<AuditorsPage />} />
+            <Route path="/roles" element={<UsersRolesPage />} />
+            <Route path="/auditors" element={<Navigate to="/roles" replace />} />
+            <Route path="/submissions" element={<SubmissionsPage />} />
+            <Route path="/kpis" element={<KpiRegistryPage />} />
+            <Route path="/status" element={<SystemStatusPage />} />
             <Route path="/history" element={<PublicHistoryPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
