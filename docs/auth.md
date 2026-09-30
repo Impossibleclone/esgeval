@@ -76,6 +76,14 @@ identity is the person in the allowlist.
 - `POST /audit/approve` still requires the MetaMask wallet signature over the
   report payload (unchanged), and now *also* the session JWT — both must be
   the same wallet.
+- **MetaMask connection** is centralized in `connectSigner()`
+  (`frontend/src/lib/auth.js`): it sends `eth_requestAccounts` exactly once
+  per attempt (guarded against re-entry), then resolves the signer. This
+  avoids MetaMask's `-32002 "already pending"` collision, which used to make
+  sign-in silently fail when a leftover connection popup from an earlier
+  attempt collided with a new click. If `-32002` still appears (e.g. a popup
+  dismissed but never resolved, or a second tab), the UI now explains it and
+  suggests refreshing the page to clear the stale request.
 
 ## Security notes / future work
 

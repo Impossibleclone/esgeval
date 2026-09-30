@@ -1,12 +1,11 @@
 import { useState, useEffect } from 'react';
-import { BrowserProvider } from 'ethers';
 import {
   ShieldCheck, FileSearch, ExternalLink, Loader2, CheckCircle2, ChevronDown,
   ChevronUp, TrendingUp, RefreshCw, Gauge, AlertTriangle, Inbox, Lock, ShieldAlert, Wallet,
 } from 'lucide-react';
 import { PageHeader, ScorePill, ShortAddress, StatCard } from '../components/ui';
 import { kpiMeta, kpiGroups } from '../data/kpis';
-import { api } from '../lib/auth';
+import { api, connectSigner } from '../lib/auth';
 import { useAuth } from '../context/AuthContext';
 
 const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs';
@@ -227,9 +226,7 @@ export default function AuditPage() {
       setSigningId(report.id);
       setSuccessMsg('');
 
-      const provider = new BrowserProvider(window.ethereum);
-      const signer = await provider.getSigner();
-      const signerAddress = (await signer.getAddress()).toLowerCase();
+      const { signer, address: signerAddress } = await connectSigner();
       if (signerAddress !== user.wallet) {
         alert(`MetaMask is connected to a different wallet than the one you signed in with.\nConnected: ${signerAddress}\nSession: ${user.wallet}`);
         return;
@@ -264,7 +261,9 @@ export default function AuditPage() {
     } catch (error) {
       console.error('Signing failed:', error);
       if (error.code !== 'ACTION_REJECTED') {
-        alert('Signing or approval failed. Check console for details.');
+        // Wallet-connect errors (e.g. MetaMask -32002) carry an actionable
+        // message; API/unknown errors get the generic hint.
+        alert(error?.isAxiosError ? 'Signing or approval failed. Check console for details.' : (error?.message || 'Signing or approval failed. Check console for details.'));
       }
     } finally {
       setSigningId(null);

@@ -1,8 +1,7 @@
 // MetaMask login state shared across the app.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { BrowserProvider } from 'ethers';
-import { api, clearToken, getToken, isTokenExpired, setToken } from '../lib/auth';
+import { api, clearToken, connectSigner, getToken, isTokenExpired, setToken } from '../lib/auth';
 
 const AuthContext = createContext(null);
 
@@ -43,12 +42,9 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async () => {
-    if (!window.ethereum) {
-      throw new Error('MetaMask is not installed. Install the MetaMask extension and try again.');
-    }
-    const provider = new BrowserProvider(window.ethereum);
-    const signer = await provider.getSigner();
-    const address = await signer.getAddress();
+    // Exactly one eth_requestAccounts prompt, guarded against MetaMask's
+    // "-32002 already pending" collision (see connectSigner in lib/auth.js).
+    const { signer, address } = await connectSigner();
 
     // 1. One-time challenge from the server.
     const { data: challenge } = await api.post('/auth/nonce', { address });
