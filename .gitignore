@@ -21,3 +21,7 @@ dist/
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Build-seed pip cache (host wheels used to pre-warm the BuildKit pip cache;
+# never committed, and excluded from the image context via backend/.dockerignore)
+pip-cache-seed/

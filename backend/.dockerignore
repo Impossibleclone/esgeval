@@ -1,11 +1,10 @@
+# Keep the image context lean and secrets out.
+# The pip seed cache lives OUTSIDE this context (see docker-compose.yml
+# additional_contexts -> pip-cache); it must not be COPYed into the image.
+.git
+.env
+.venv
 __pycache__
 *.pyc
-*.pyo
-*.pyd
-.Python
-env/
-venv/
-.env
-.venv/
 .pytest_cache
-.coverage
+.pip-cache

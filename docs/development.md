@@ -47,8 +47,11 @@ backend startup and cached; the first large upload therefore does not stall.
   docker compose up -d --build --force-recreate --renew-anon-volumes
   ```
 - **Adding backend dependencies** (e.g. `fastembed`): update
-  `backend/requirements.txt`, then `docker compose build backend` (a large
-  rebuild — run it in the background) and `docker compose up -d backend`.
+  `backend/requirements.txt`, then `docker compose build backend` and
+  `docker compose up -d backend`. The Dockerfile keeps a **persistent pip
+  cache** (BuildKit cache mount, seeded from `backend/.pip-cache/`) so a
+  requirements change re-downloads only the new wheels instead of the whole
+  dependency tree; the first build on a new machine is the slow one.
 
 ## Testing
 

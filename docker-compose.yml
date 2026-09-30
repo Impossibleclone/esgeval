@@ -20,6 +20,11 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      additional_contexts:
+        # Host pip wheel cache used to pre-warm the BuildKit pip cache mount
+        # (optional, gitignored). Kept out of the main context so it is never
+        # copied into the image.
+        pip-cache: ./pip-cache-seed
     container_name: esg_backend
     ports:
       - "8000:8000"
