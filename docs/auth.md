@@ -75,6 +75,26 @@ identity is the person in the allowlist.
 - Role changes bake into the JWT at sign-in — a granted/revoked wallet must
   sign out and sign back in to pick up the change.
 
+## Demo: logging in as admin
+
+The dev environment boots one bootstrap admin from `ADMIN_ADDRESSES`.
+Two ways to get an admin session in the UI:
+
+1. **Use the bootstrap admin wallet.** Import the dev admin private key into
+   MetaMask (Add account/Import account), make it the **currently selected**
+   account, then sign in — the Overview shows the `ADMIN` badge and the full
+   governance nav. The key is saved outside the repo at
+   `/tmp/opencode/test_admin_key.txt` (dev only — never ship it).
+2. **Grant your own wallet.** Sign in with the bootstrap admin once, then
+   **Users & Roles → Administrators → Grant admin** and paste your wallet
+   address. `POST /admins` does the same thing via API. Switch MetaMask back
+   to your account, **sign out** and **sign in again** — the fresh JWT now
+   carries `admin`.
+
+To switch identities between wallets, switch the **active account in
+MetaMask** — the app uses the account MetaMask reports as selected
+(`eth_accounts`-first), so re-running "Connect" does not change the wallet.
+
 ## Frontend
 
 - **Login-first app:** the SPA redirects to `/login` until a MetaMask session

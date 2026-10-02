@@ -130,5 +130,7 @@ tests/              pytest suite (offline)
   requested.
 - Keep the registry, schemas, scoring and `/kpis` in sync — the registry is the
   single source of truth.
-- API response keys consumed by the frontend (`frontend/src/data/kpis.js`,
-  pages) are contract: add new fields, don't rename existing ones.
+- API response keys consumed by the frontend (the static
+  `frontend/src/data/kpis.js` snapshot, pages, and the live `/kpis` registry
+  behind the KPI Registry page) are contract: add new fields, don't rename
+  existing ones.

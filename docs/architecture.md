@@ -107,4 +107,6 @@ progress.md         Whitepaper-coverage progress report
   embeddings) degrades to a safe fallback rather than breaking boot — see
   `backend/app/config.py` capability flags surfaced in `/health`.
 - **Contract stability**: API responses keep the keys the frontend consumes
-  (`frontend/src/data/kpis.js` + pages); new fields are additive only.
+  (the static `frontend/src/data/kpis.js` mirror + pages, and the live
+  `GET /kpis` registry shown on the KPI Registry page); new fields are
+  additive only.

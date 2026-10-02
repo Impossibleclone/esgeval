@@ -11,7 +11,7 @@
 | Scoring engine | `backend/app/services/scoring.py` reads each KPI's `bins` and `lower_is_better` |
 | `GET /kpis` API | serializes the registry (count, weights, per-KPI metadata) |
 | RAG query bank | `rag.kpi_queries()` builds one retrieval query per KPI from label + unit + description |
-| Frontend | `frontend/src/data/kpis.js` mirrors the registry for forms/dashboards |
+| Frontend | a static snapshot (`frontend/src/data/kpis.js`) drives the upload/form/audit entry UX; the **KPI Registry page** (`/kpis` route) renders the live `GET /kpis` response so the app always reflects the registry |
 
 Add or edit a KPI in the registry and every layer follows — no hand-written
 schema drift.

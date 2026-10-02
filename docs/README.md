@@ -8,7 +8,7 @@ Technical documentation for FYP-ESGEval — the Web2 + AI + Web3 ESG verificatio
 |---|---|
 | [architecture.md](architecture.md) | End-to-end pipeline: ingestion → AI → scoring → audit → blockchain → public retrieval. Service layout, data flow, repositories. |
 | [extraction-pipeline.md](extraction-pipeline.md) | **Phase 2 core.** How ESG KPIs are extracted from reports — the single-pass fast path and the new RAG-assisted path for large documents (chunking, local embeddings, retrieval, fallback). |
-| [auth.md](auth.md) | **Phase 6 — RBAC.** MetaMask login (nonce → signature → JWT), roles, auditor allowlist, endpoint gating. |
+| [auth.md](auth.md) | **Phase 6 — RBAC.** MetaMask login (nonce → signature → JWT), roles, auditor allowlist **and** runtime admin management, endpoint gating, demo admin-login steps. |
 | [kpi-registry.md](kpi-registry.md) | The 39-KPI E/S/G registry — the single source of truth driving extraction schemas, scoring, the API and the frontend. |
 | [api.md](api.md) | Every backend HTTP endpoint: request/response shapes, error behaviour. |
 | [development.md](development.md) | Running locally, testing, Docker gotchas, generating sample reports, deployment notes. |
