@@ -101,6 +101,23 @@ def test_select_chunks_guarantees_per_query_coverage():
     assert "chunk 0" not in ctx
 
 
+def test_select_chunks_pillar_fair_reservation_reaches_last_pillar():
+    # 6 queries (E×2, S×2, G×2), each query best-matches its own chunk.
+    # With a 4-chunk budget the legacy registry-order phase-1 (E→S→G) fills
+    # E0,E1,S0,S1 and G never gets a chunk. Pillar-fair reservation splits the
+    # budget via registry weights, so G keeps a guaranteed slice.
+    chunks = [f"chunk {i}: " + "data " * 19 for i in range(6)]  # ~103 chars each
+    sim = np.eye(6, dtype=np.float32)
+    queries = [("e0", "E", 0), ("e1", "E", 1), ("s0", "S", 2),
+               ("s1", "S", 3), ("g0", "G", 4), ("g1", "G", 5)]
+
+    legacy, _ = rag.select_chunks(sim, chunks, top_k=4, budget_chars=416)
+    assert "chunk 4" not in legacy and "chunk 5" not in legacy  # G starved
+
+    fair, _ = rag.select_chunks(sim, chunks, top_k=4, budget_chars=416, queries=queries)
+    assert "chunk 4" in fair  # G's share made it into the context
+
+
 # --- sweep_context --------------------------------------------------------
 def test_sweep_context_within_budget_and_covers_whole_doc():
     text = "\n".join(f"section {i}: " + "text " * 120 for i in range(200))

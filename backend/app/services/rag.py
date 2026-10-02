@@ -134,6 +134,7 @@ def select_chunks(
     chunk_texts: list[str],
     top_k: int = TOP_K_PER_QUERY,
     budget_chars: int = RAG_CONTEXT_BUDGET_CHARS,
+    queries: list[tuple[str, str, int]] | None = None,
 ) -> tuple[str, dict[int, float]]:
     """Pick the most relevant chunks across all queries, dedupe, cap by budget.
 
@@ -142,7 +143,11 @@ def select_chunks(
     1. **Per-query best** — every KPI query reserves its single best chunk
        (deduplicated, so a multi-KPI page counts once). This prevents a KPI
        whose best chunk is only mid-ranking globally from dropping out of the
-       context entirely.
+       context entirely. When ``queries`` = ``[(key, pillar, row), ...]`` (row =
+       the query's row in ``sim_matrix``) is given, phase-1 budgets are split by
+       pillar using the registry weights, so the
+       underestimated, so the last-registered pillar (G) can no longer be
+       starved of its share if the earlier pillars exhaust the budget first.
     2. **Relevance fill** — the remaining budget is filled by global best
        score across all queries.
 
@@ -161,12 +166,32 @@ def select_chunks(
 
     # Phase 1: each query's single best candidate.
     first: list[int] = []
-    for q in range(n_queries):
-        for idx in np.argsort(-sim_matrix[q]):
-            idx = int(idx)
-            if idx in candidates:
-                first.append(idx)
-                break
+    if queries is None:
+        for q in range(n_queries):
+            for idx in np.argsort(-sim_matrix[q]):
+                idx = int(idx)
+                if idx in candidates:
+                    first.append(idx)
+                    break
+    else:
+        # Pillar-fair reservation: each pillar draws from its own budget share
+        # (PILLAR_WEIGHTS), so later pillars keep a guaranteed slice.
+        from app.services.kpi_registry import PILLAR_WEIGHTS
+
+        share = {p: budget_chars * PILLAR_WEIGHTS[p] for p in PILLAR_WEIGHTS}
+        used = {p: 0.0 for p in PILLAR_WEIGHTS}
+        reserved: set[int] = set()
+        for _key, pillar, q in queries:
+            for idx in np.argsort(-sim_matrix[q]):
+                idx = int(idx)
+                if idx in candidates and idx not in reserved:
+                    size = len(chunk_texts[idx])
+                    if used[pillar] + size > share[pillar]:
+                        break  # this pillar's share is spent
+                    reserved.add(idx)
+                    used[pillar] += size
+                    first.append(idx)
+                    break
 
     # Dedup preserving: phase-1 order (KPI coverage) before global relevance.
     seen: set[int] = set()
@@ -253,6 +278,12 @@ def build_rag_context(text: str) -> str:
     chunk_embeddings = embed_texts(chunks)
     queries = kpi_queries()
     query_embeddings = embed_texts(list(queries.values()))
+
+    from app.services.kpi_registry import KPIS as _KPIS
+
+    pillar_of = {k["key"]: k["pillar"] for k in _KPIS}
+    query_meta = [(key, pillar_of[key], q) for q, key in enumerate(queries)]
+
     sim = score_chunks(query_embeddings, chunk_embeddings)
-    context, _scores = select_chunks(sim, chunks)
+    context, _scores = select_chunks(sim, chunks, queries=query_meta)
     return context
