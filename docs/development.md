@@ -57,7 +57,7 @@ backend startup and cached; the first large upload therefore does not stall.
 
 ```bash
 cd backend
-../.venv/bin/python -m pytest tests -q        # 53 tests, offline, fast
+../.venv/bin/python -m pytest tests -q        # 58 tests, offline, fast
 ```
 
 | File | Covers |
@@ -66,6 +66,7 @@ cd backend
 | `tests/test_scoring.py` | deterministic scoring + implied scores |
 | `tests/test_rag.py` | chunking, retrieval ranking, sweep, merge (pure functions — no model download) |
 | `tests/test_extraction_dispatch.py` | single-pass vs RAG dispatch + fallback merge |
+| `tests/test_extraction_salvage.py` | recovering partially-valid LLM structured output (`failed_generation`) |
 | `tests/test_auth.py` | nonce → EIP-191 sign → JWT, role resolution, allowlist, role gating |
 
 The RAG embedding model and LLM are **not** exercised by the suite; test them

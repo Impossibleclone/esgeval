@@ -38,7 +38,9 @@ wallet-bound, role-scoped session.
 - **PDF upload** (`backend/app/api/reports.py`): bytes → pinned to Pinata (IPFS) for
   proof-of-existence → text extracted with PyMuPDF.
   Two **KPI extraction strategies** exist depending on document size (see
-  [extraction-pipeline.md](extraction-pipeline.md)) — neither is report-specific.
+  [extraction-pipeline.md](extraction-pipeline.md)) — neither is report-specific;
+  the RAG context uses **pillar-fair coverage** so the E/S/G pillars split the
+  token budget by their registry weights and no pillar is starved.
 - **Form submission** (`backend/app/api/submissions.py`): structured KPI JSON posted
   directly (SME path, no PDF required), pinned to IPFS as JSON, scored by the
   *same* deterministic engine, and entered into the identical audit queue.
@@ -87,6 +89,7 @@ backend/            FastAPI app (services, api, models, schemas, tests)
 contracts/          Solidity ESGRegistry + Foundry deployment scripts
 frontend/           React 19 + Vite + Tailwind dashboards (Company/Auditor/Investor)
 sample_reports/     Sample PDFs: NOVA (small, single-pass) + HELIOS (large, RAG)
+                    + Infosys (real 77-page report; 32 MB, untracked in git)
 scripts/            Sample-report generators for testing
 esg.xlsx            Refinitiv benchmark source (copied into the image as esg_benchmarks.xlsx)
 docker-compose.yml  db (postgres:15) · backend · frontend

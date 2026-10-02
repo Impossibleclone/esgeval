@@ -3,7 +3,7 @@
 A 5-stage **Web2 + AI + Web3** pipeline that verifies corporate ESG reports end-to-end:
 
 1. **Ingestion & Immutability** — a corporate user uploads a PDF; it is pinned to IPFS (Pinata) and its metadata (company, CID, timestamp) is stored in PostgreSQL.
-2. **AI Intelligence & Deterministic Scoring** — PyMuPDF extracts the raw text; a LangChain workflow routes it to the Groq API (structured output) to pull ESG KPIs (single-pass for small reports, RAG-assisted for large ones); a **deterministic scoring engine** compares them against industry benchmarks from `esg.xlsx` (Refinitiv S&P 500 ESG dataset) and records a `AWAITING_AUDIT` provisional score.
+2. **AI Intelligence & Deterministic Scoring** — PyMuPDF extracts the raw text; a LangChain workflow routes it to the Groq API (structured output) to pull ESG KPIs (single-pass for small reports, RAG-assisted with pillar-fair coverage for large ones); a **deterministic scoring engine** compares them against industry benchmarks from `esg.xlsx` (Refinitiv S&P 500 ESG dataset) and records a `AWAITING_AUDIT` provisional score.
 3. **Oracle — Human Verification** — an **allowlisted** human auditor reviews the score side-by-side with the extracted KPIs in the React dashboard and cryptographically approves the payload with MetaMask.
 4. **Blockchain Commitment** — the backend verifies the auditor's EIP-191 signature, then routes a transaction through an Alchemy RPC node to `ESGRegistry.sol` (Polygon Amoy testnet), etching the final score, the IPFS CID and the auditor's wallet immutably on-chain.
 5. **Public Retrieval** — investors/regulators query a company and read the verified records straight from the smart contract, with the original PDF streamed from the Pinata gateway.
@@ -115,9 +115,12 @@ duplicate CIDs. Only the owner (backend oracle wallet) can write.
 | `POST` | `/auth/verify` | Exchange EIP-191 signature for a role-scoped JWT |
 | `GET` | `/auth/me` | Session wallet + role (auth required) |
 | `GET/POST/DELETE` | `/auditors` | Auditor allowlist (view: auditor, write: admin) |
+| `GET/POST/DELETE` | `/admins` | Runtime admin management (write: admin; env bootstrap is non-removable) |
 | `POST` | `/report` | Upload PDF → pin IPFS → AI extract → score (auth required) |
-| `GET` | `/reports?status=AWAITING_AUDIT` | Reports pending audit |
+| `GET` | `/reports?status=ALL&mine=true` | Reports, newest-first, stage filter + submitter scoping |
 | `GET` | `/report/{id}` | Single report detail |
+| `GET` | `/kpis` | Live 39-KPI E/S/G registry |
+| `GET` | `/system/status` | Admin operational status incl. live DB counts (admin) |
 | `POST` | `/submit_form` | Structured KPI submission, same pipeline (auth required) |
 | `POST` | `/audit/approve` | Verify MetaMask signature + commit on-chain (auditor role) |
 | `GET` | `/history/{company_id}` | Verified records (on-chain via Alchemy, DB fallback) |
@@ -129,19 +132,30 @@ duplicate CIDs. Only the owner (backend oracle wallet) can write.
 > `scripts/make_sample_pdf.py`). Note: uploads must be *text-based* PDFs; the
 > Excel benchmark workbook is scoring data and is **not** uploaded through the UI.
 
-1. **Ingestion**: sign in with MetaMask (sidebar **Identity · RBAC** panel) → open
-   http://localhost:5173 → Ingestion → upload
-   `sample_reports/NOVA_ESG_Report_2024.pdf` with company ID `NOVA`. Watch the
-   file get pinned to IPFS (real Pinata CID), extracted by Groq, and scored.
-2. **Audit**: open /audit → review extracted metrics + benchmark analysis →
-   **Approve, Sign & Commit**. The backend verifies your signature *and* that
-   your session wallet is an allowlisted auditor (add it via the Auditors page
-   using an `ADMIN_ADDRESSES` wallet) before committing the verdict to the chain.
-3. **Public**: open /history → search `NOVA` → verified record shows the on-chain
-   score, auditor, CID link to the original PDF, and tx hash.
+1. **Sign in**: open http://localhost:5173 — the app is login-first and redirects
+   to **/login**. Connect MetaMask and sign the one-time nonce; the sidebar wallet
+   panel shows your role (`admin` > `auditor` > `participant`). Demo admin-login
+   steps live in `docs/auth.md`.
+2. **Ingestion**: on the role-aware **Overview** open **Report Ingestion**
+   (`/upload`) and upload `sample_reports/NOVA_ESG_Report_2024.pdf` with company
+   ID `NOVA`. Watch the file get pinned to IPFS (real Pinata CID), extracted by
+   Groq, and scored (`extraction_mode` = `single_pass`).
+3. **Track & audit**: **Submissions** (`/submissions`) lists the pipeline
+   newest-first with status chips and expandable score/provenance rows. An
+   allowlisted auditor (manage wallets via **Users & Roles** `/roles`,
+   admin-managed) opens the **Audit Dashboard** (`/audit`) and **Approve, Sign &
+   Commit** — the backend verifies the EIP-191 signature *and* that the session
+   wallet is the signing wallet before committing the verdict to the chain.
+4. **Public**: open **Public Ledger** (`/history`) → search `NOVA` → the verified
+   record shows the on-chain score, auditor, CID link to the original PDF, and
+   tx hash.
+
+Admins additionally get **System Status** (`/status`), and everyone can browse
+the live **KPI Registry** (`/kpis`).
 
 ## Utility scripts
 
 ```bash
 .venv/bin/python scripts/make_sample_pdf.py  # (re)generate the sample PDF
+.venv/bin/python scripts/make_large_sample_pdf.py  # generate the large RAG stress-test PDF (HELIOS)
 ```
