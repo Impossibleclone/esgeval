@@ -63,8 +63,9 @@ def extract_report_metrics(text: str) -> tuple[dict, str]:
     print("RAG pass came back too sparse; merging with a coverage sweep.")
     try:
         # The fallback is a second LLM call; pace it so the back-to-back
-        # requests stay inside the free-tier 8k-token/minute budget.
-        time.sleep(40)
+        # requests stay inside the free-tier 8k-token/minute budget (each call
+        # now carries ~5.5k tokens of context after the budget bump).
+        time.sleep(55)
         sweep_metrics = extract_esg_metrics(rag.sweep_context(text))
     except Exception as exc:
         print(f"Warning: coverage sweep failed ({exc}); keeping RAG result.")

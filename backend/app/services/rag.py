@@ -32,7 +32,7 @@ EMBED_DIM = 384
 CHUNK_CHARS = 1000          # retrieval-sized chunks (~250 tokens each)
 CHUNK_OVERLAP = 150         # context carried across a cut (~2 lines)
 TOP_K_PER_QUERY = 4         # chunks considered per KPI query before dedup
-RAG_CONTEXT_BUDGET_CHARS = 18_000   # ≈4.5k input tokens; safe under 8k TPM
+RAG_CONTEXT_BUDGET_CHARS = 22_000   # ≈5.5k input tokens; safe under 8k TPM
 SINGLE_PASS_CHARS = 18_000  # documents no larger than this skip RAG entirely
 MIN_NONZERO_KPIS = 6        # below this, run the coverage-sweep fallback
 SECTION_MARKER = "--- SECTION ---"
@@ -210,7 +210,9 @@ def sweep_context(
     if total <= budget_chars:
         return "\n\n".join(chunks)
 
-    n_target = max(1, budget_chars // 4000)
+    # Fill the budget with evenly spaced ~1k-char chunks, not a token-starved
+    # handful: 4000-char spacing left 90%+ of a real 274k-char report unseen.
+    n_target = max(2, budget_chars // CHUNK_CHARS)
     indices = sorted(
         {int(round(i * (len(chunks) - 1) / max(1, n_target - 1))) for i in range(n_target)}
     )

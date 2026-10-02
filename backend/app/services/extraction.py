@@ -1,5 +1,8 @@
 """Phase 2 — report text extraction and Groq-powered KPI extraction."""
 
+import json
+import re
+
 import pymupdf as fitz
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_groq import ChatGroq
@@ -7,6 +10,10 @@ from langchain_groq import ChatGroq
 from app.config import settings
 from app.schemas import ESGMetrics
 from app.services.kpi_registry import KPIS
+
+# Matches the failed_generation payload Groq returns when strict tool-output
+# validation rejects a response (single-quoted JSON string inside the error dict).
+_FAILED_GENERATION_RE = re.compile(r"""['"]failed_generation['"]\s*:\s*'(.*?)'""", re.DOTALL)
 
 
 def extract_pdf_text(file_bytes: bytes) -> str:
@@ -27,6 +34,26 @@ def _pillar_grouping() -> str:
         labels = ", ".join(k["label"] for k in kpis_by_pillar(pillar))
         lines.append(f"{PILLAR_LABELS[pillar]} ({pillar}): {labels}")
     return "\n".join(lines)
+
+
+def _salvage_partial_metrics(error_text: str) -> dict | None:
+    """Recover a partially-valid structured response from a tool-call failure.
+
+    Groq's strict-tool validation occasionally rejects output for a single
+    missing key while still returning the full ``failed_generation`` payload as
+    a JSON string in the error. Parse it and zero-fill the registry so the
+    caller's merge keeps whatever the model did extract instead of throwing
+    away the whole pass. Returns None when there is nothing salvageable.
+    """
+    match = _FAILED_GENERATION_RE.search(error_text)
+    if not match:
+        return None
+    try:
+        payload = json.loads(match.group(1))
+        args = payload.get("arguments") or payload
+        return {k["key"]: float(args.get(k["key"], 0.0) or 0.0) for k in KPIS}
+    except (ValueError, TypeError, AttributeError):
+        return None
 
 
 def extract_esg_metrics(text: str) -> dict:
@@ -56,5 +83,12 @@ def extract_esg_metrics(text: str) -> dict:
     ])
 
     chain = prompt | structured_llm
-    result = chain.invoke({"text": text})
-    return result.model_dump()
+    try:
+        result = chain.invoke({"text": text})
+        return result.model_dump()
+    except Exception as exc:  # strict tool-output validation failure etc.
+        partial = _salvage_partial_metrics(str(exc))
+        if partial is None:
+            raise
+        print("Warning: LLM output failed schema validation; salvaging partial metrics.")
+        return partial

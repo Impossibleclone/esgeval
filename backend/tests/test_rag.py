@@ -112,6 +112,16 @@ def test_sweep_context_within_budget_and_covers_whole_doc():
     assert "section 199" in ctx   # tail reachable too
 
 
+def test_sweep_context_spreads_selection_not_a_handful():
+    # The old 4000-char spacing selected only ~4 chunks on a large document,
+    # leaving 90%+ of a real report unseen by the fallback. Selection must be
+    # much denser so the sweep actually covers the document.
+    text = "\n".join(f"section {i}: " + "text " * 120 for i in range(200))
+    ctx = rag.sweep_context(text, budget_chars=rag.RAG_CONTEXT_BUDGET_CHARS)
+    hits = sum(1 for i in range(200) if f"section {i}" in ctx)
+    assert hits >= 12  # was 4 with the old token-starved spacing
+
+
 def test_sweep_context_skips_when_small():
     small = "a deliberately short document"
     assert rag.sweep_context(small) == small
