@@ -46,10 +46,18 @@ def verify_signature(payload: VerifyRequest, db: Session = Depends(get_db)):
 
 @router.get("/auth/me")
 def whoami(wallet: dict = Depends(require_auth)):
-    """The authenticated wallet and its resolved role (for UI gating)."""
+    """The authenticated identity and its resolved role (for UI gating).
+
+    Works for both identity types: a wallet session returns its address, a
+    password session returns its username.
+    """
+    auth_type = wallet.get("auth_type", "wallet")
+    role = wallet["role"]
     return {
-        "wallet": wallet["sub"],
-        "role": wallet["role"],
-        "is_auditor": wallet.get("role") in ("admin", "auditor"),
-        "is_admin": wallet.get("role") == "admin",
+        "wallet": wallet["sub"] if auth_type == "wallet" else None,
+        "username": wallet.get("username"),
+        "auth_type": auth_type,
+        "role": role,
+        "is_auditor": role in ("admin", "auditor"),
+        "is_admin": role == "admin",
     }

@@ -1,4 +1,9 @@
-// MetaMask login state shared across the app.
+// Session state shared across the app.
+//
+// Two identity types, one role system:
+//   wallet  → MetaMask login. Can sign, therefore can approve verdicts.
+//   account → username + password. Cannot sign, therefore never approves.
+// Roles: admin > auditor > participant (see docs/auth.md).
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, clearToken, connectSigner, getToken, isTokenExpired, setToken } from '../lib/auth';
@@ -13,11 +18,28 @@ const ROLE_META = {
 
 function claimsToUser(claims) {
   const role = claims.role || 'participant';
+  const authType = claims.auth_type || 'wallet';
   return {
-    wallet: claims.sub,
+    wallet: authType === 'wallet' ? claims.sub : null,
+    username: authType === 'password' ? claims.username || claims.sub : null,
+    authType,
     role,
     isAuditor: role === 'auditor' || role === 'admin',
     isAdmin: role === 'admin',
+    // Only a wallet session can produce a signature (and approve a verdict).
+    canSign: authType === 'wallet',
+  };
+}
+
+function sessionToUser(data) {
+  return {
+    wallet: data.wallet ?? null,
+    username: data.username ?? null,
+    authType: data.auth_type || 'wallet',
+    role: data.role,
+    isAuditor: data.is_auditor ?? (data.role === 'auditor' || data.role === 'admin'),
+    isAdmin: data.is_admin ?? data.role === 'admin',
+    canSign: (data.auth_type || 'wallet') === 'wallet',
   };
 }
 
@@ -34,7 +56,7 @@ export function AuthProvider({ children }) {
       setUser(claimsToUser(decodeStored(token)));
       api
         .get('/auth/me')
-        .then((res) => mounted && setUser({ wallet: res.data.wallet, role: res.data.role, isAuditor: res.data.is_auditor, isAdmin: res.data.is_admin }))
+        .then((res) => mounted && setUser(sessionToUser(res.data)))
         .catch(() => mounted && setUser(null));
     }
     setChecked(true);
@@ -53,8 +75,28 @@ export function AuthProvider({ children }) {
     // 3. Exchange the signature for a role-scoped JWT.
     const { data: session } = await api.post('/auth/verify', { address, signature });
     setToken(session.token);
-    setUser({ wallet: session.wallet, role: session.role, isAuditor: session.is_auditor, isAdmin: session.is_admin });
+    setUser(sessionToUser({ ...session, auth_type: 'wallet' }));
     return session;
+  }, []);
+
+  // Username + password sign-in (non-signing users).
+  const loginWithPassword = useCallback(async (username, password) => {
+    const { data } = await api.post('/auth/login', { username, password });
+    setToken(data.token);
+    setUser(sessionToUser(data));
+    return data;
+  }, []);
+
+  // Self-service account creation (participant role).
+  const registerAccount = useCallback(async (username, password, email) => {
+    const { data } = await api.post('/auth/register', {
+      username,
+      password,
+      email: email || undefined,
+    });
+    setToken(data.token);
+    setUser(sessionToUser(data));
+    return data;
   }, []);
 
   const logout = useCallback(() => {
@@ -63,15 +105,16 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, checked, login, logout, roleMeta: user ? ROLE_META[user.role] || ROLE_META.participant : null }),
-    [user, checked, login, logout],
+    () => ({ user, checked, login, loginWithPassword, registerAccount, logout, roleMeta: user ? ROLE_META[user.role] || ROLE_META.participant : null }),
+    [user, checked, login, loginWithPassword, registerAccount, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 function decodeStored(token) {
-  // Minimal local decode (exp already checked); payload shape: {sub, role, exp}
+  // Minimal local decode (exp already checked); payload shape:
+  // {sub, role, auth_type, username?, exp}
   const [, payload] = token.split('.');
   const b64 = payload.replace(/-/g, '+').replace(/_/g, '/');
   return JSON.parse(atob(b64));

@@ -289,7 +289,17 @@ export default function AuditPage() {
       <Gate
         icon={<ShieldAlert className="h-10 w-10 text-slate-300" />}
         title="Not an allowlisted auditor"
-        text={`Your wallet (${user.wallet}) is signed in as a ${user.role}, but approvals require the auditor role. Ask an admin to add your wallet on the Auditors page.`}
+        text={`Your ${user.wallet ? `wallet (${user.wallet})` : `account (${user.username})`} is signed in as a ${user.role}, but approvals require the auditor role. Ask an admin to add your wallet on the Auditors page.`}
+      />
+    );
+  }
+
+  if (!user.canSign) {
+    return (
+      <Gate
+        icon={<Lock className="h-10 w-10 text-slate-300" />}
+        title="Wallet sign-in required to approve"
+        text="You can review reports here, but approving a verdict signs it with a wallet — the signature is what the blockchain attests to. Sign in with MetaMask (an allowlisted auditor wallet) to approve."
       />
     );
   }

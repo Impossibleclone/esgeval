@@ -71,3 +71,43 @@ class AdminCreate(BaseModel):
     """Admin grants the admin role to another wallet (runtime, no env edit)."""
 
     address: str = Field(min_length=2, max_length=64, description="Admin wallet address")
+
+
+# --- Username + password accounts (non-signing identities) -------------------
+
+
+class AccountRegister(BaseModel):
+    """Self-service sign-up for a username + password account."""
+
+    username: str = Field(min_length=3, max_length=32, description="3-32 chars: letters, digits, . _ -")
+    password: str = Field(min_length=1, max_length=128, description="At least PASSWORD_MIN_LENGTH characters")
+    email: str | None = Field(default=None, max_length=128, description="Optional contact address")
+
+
+class AccountLogin(BaseModel):
+    """Username + password sign-in."""
+
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class AccountCreate(BaseModel):
+    """Admin creates an account (closed deployments, or delegated onboarding)."""
+
+    username: str = Field(min_length=3, max_length=32)
+    password: str = Field(min_length=1, max_length=128)
+    email: str | None = Field(default=None, max_length=128)
+    role: str = Field(default="participant", description="participant | admin")
+
+
+class AccountUpdate(BaseModel):
+    """Admin changes an account's role or activation state."""
+
+    role: str | None = Field(default=None, description="participant | admin")
+    is_active: bool | None = Field(default=None, description="Deactivate instead of deleting")
+
+
+class PasswordReset(BaseModel):
+    """Admin sets a new password for an account."""
+
+    new_password: str = Field(min_length=1, max_length=128)

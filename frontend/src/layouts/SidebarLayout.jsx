@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Leaf, LayoutDashboard, UploadCloud, ClipboardCheck, ShieldCheck, Globe, UserCheck, Boxes, HardDrive, Wifi, WifiOff, Wallet, LogOut, Loader2, FileText, BookOpen, Activity } from 'lucide-react';
+import { Leaf, LayoutDashboard, UploadCloud, ClipboardCheck, ShieldCheck, Globe, UserCheck, Boxes, HardDrive, Wifi, WifiOff, Wallet, LogOut, Loader2, FileText, BookOpen, Activity, UserRound } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { ShortAddress } from '../components/ui';
@@ -72,11 +72,11 @@ function WalletPanel() {
         <>
           <div className="mt-3 flex items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
-              <Wallet className="h-4 w-4" />
+              {user.wallet ? <Wallet className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
             </div>
             <div className="min-w-0">
-              <p className="truncate font-mono text-xs font-semibold text-slate-800">
-                <ShortAddress address={user.wallet} />
+              <p className={`truncate text-xs font-semibold text-slate-800 ${user.wallet ? 'font-mono' : ''}`}>
+                {user.wallet ? <ShortAddress address={user.wallet} /> : user.username}
               </p>
               <span
                 className={`mt-0.5 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide ${roleMeta?.cls || ''}`}
@@ -86,14 +86,18 @@ function WalletPanel() {
             </div>
           </div>
           <div className="mt-3 flex items-center justify-between">
-            <a
-              href={`${DEFAULT_ETHERSCAN}/${user.wallet}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[10px] font-medium text-emerald-600 hover:text-emerald-500"
-            >
-              View on explorer
-            </a>
+            {user.wallet ? (
+              <a
+                href={`${DEFAULT_ETHERSCAN}/${user.wallet}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[10px] font-medium text-emerald-600 hover:text-emerald-500"
+              >
+                View on explorer
+              </a>
+            ) : (
+              <span className="text-[10px] font-medium text-slate-400">Password account</span>
+            )}
             <button
               onClick={handleLogout}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700"
@@ -107,6 +111,7 @@ function WalletPanel() {
               : user.isAuditor
                 ? 'Allowlisted auditor — you can approve reports.'
                 : 'Participant — you can upload reports and submit forms.'}
+            {!user.wallet && ' Approving verdicts requires a MetaMask wallet sign-in.'}
           </p>
         </>
       ) : (

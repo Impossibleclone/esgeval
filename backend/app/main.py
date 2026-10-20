@@ -8,7 +8,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import admins, audit, auth, auditors, health, history, kpis, reports, submissions, system
+from app.api import admins, audit, auth, auditors, health, history, kpis, reports, submissions, system, users
+from app.config import settings
 from app.database import init_db
 
 
@@ -43,9 +44,12 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="ESG Eval API", version="1.0.0", lifespan=lifespan)
 
+# CORS: permissive in dev ("*"), explicit in production via TRUSTED_ORIGINS.
+# The frontend is served from a different origin than the API, so it must be
+# listed explicitly once the app is served over HTTPS.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.trusted_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -54,6 +58,7 @@ app.add_middleware(
 app.include_router(health.router)
 app.include_router(kpis.router)
 app.include_router(auth.router)
+app.include_router(users.router)
 app.include_router(auditors.router)
 app.include_router(admins.router)
 app.include_router(reports.router)

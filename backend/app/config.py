@@ -61,6 +61,29 @@ class Settings:
             if a.strip()
         ]
 
+        # --- Username + password accounts (non-signing identities) ---
+        # Master switch for the password login path. Turn it off to run a
+        # wallet-only deployment.
+        self.password_auth_enabled: bool = os.getenv(
+            "PASSWORD_AUTH_ENABLED", "true"
+        ).strip().lower() in ("1", "true", "yes", "on")
+        # Self-service sign-up. Disable for closed deployments — an admin then
+        # creates every account from Users & Roles.
+        self.registration_enabled: bool = os.getenv(
+            "REGISTRATION_ENABLED", "true"
+        ).strip().lower() in ("1", "true", "yes", "on")
+        self.password_min_length: int = int(os.getenv("PASSWORD_MIN_LENGTH", "10"))
+        # Brute-force protection: N consecutive failures lock the account.
+        self.login_max_attempts: int = int(os.getenv("LOGIN_MAX_ATTEMPTS", "5"))
+        self.login_lockout_minutes: int = int(os.getenv("LOGIN_LOCKOUT_MINUTES", "15"))
+        # Browser origins allowed to call the API. "*" keeps the permissive
+        # dev default; set an explicit list (and serve over HTTPS) in production.
+        self.trusted_origins: list[str] = [
+            o.strip()
+            for o in os.getenv("TRUSTED_ORIGINS", "*").split(",")
+            if o.strip()
+        ]
+
         # --- Benchmark workbook (esg.xlsx copy, read by the scoring engine) ---
         self.benchmark_xlsx: str = os.getenv("BENCHMARK_XLSX", "/app/esg_benchmarks.xlsx")
 

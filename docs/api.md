@@ -42,7 +42,8 @@ Current capability flags.
 ## Authentication & RBAC (Phase 6)
 
 See [auth.md](auth.md) for the full model. Public GET endpoints stay
-anonymous; mutating endpoints require a Bearer JWT minted by `/auth/verify`.
+anonymous; mutating endpoints require a Bearer JWT minted by `/auth/verify`
+(wallet) or `/auth/login` (username + password).
 
 ### `POST /auth/nonce`
 
@@ -76,9 +77,64 @@ and the resolved role.
 }
 ```
 
+### `POST /auth/register` · `POST /auth/login`
+
+Username + password identities (non-signing users).
+
+- `POST /auth/register` — body `{ "username": "…", "password": "…", "email": "…" }`
+  (email optional). Creates a **participant** account and signs in. 400 on a
+  duplicate username or a policy violation; 403 when
+  `REGISTRATION_ENABLED=false` or `PASSWORD_AUTH_ENABLED=false`.
+- `POST /auth/login` — body `{ "username": "…", "password": "…" }`. 401 on bad
+  credentials, a deactivated account, or a lockout (the message states the
+  remaining lockout minutes).
+
+```json
+{
+  "token": "eyJ…",
+  "username": "alice",
+  "wallet": null,
+  "role": "participant",
+  "auth_type": "password",
+  "is_admin": false,
+  "is_auditor": false
+}
+```
+
+Password accounts may hold `participant` or `admin` only — `auditor` is
+refused with 400 (approval needs a wallet signature).
+
 ### `GET /auth/me`
 
-Requires auth. Returns the token's `{ wallet, role, is_auditor, is_admin }`.
+Requires auth. Returns the identity and role of the session:
+
+```json
+{
+  "wallet": null,
+  "username": "alice",
+  "auth_type": "password",
+  "role": "admin",
+  "is_auditor": true,
+  "is_admin": true
+}
+```
+
+For a wallet session `wallet` holds the address and `username` is `null`.
+
+### `GET /users` · `POST /users` · `PATCH /users/{id}` · `POST /users/{id}/password`
+
+Account administration (admin only).
+
+- `GET /users` — `{ count, users: [{ id, username, email, role, is_active,
+  created_by, created_at, last_login_at, locked }] }`. Password hashes are
+  never returned.
+- `POST /users` — body `{ "username", "password", "email"?, "role"? }` (role
+  `participant` | `admin`). 400 on a duplicate username, a policy violation, or
+  the `auditor` role.
+- `PATCH /users/{id}` — body `{ "role"?, "is_active"? }`. 409 when the change
+  would demote or deactivate the **last** administrator.
+- `POST /users/{id}/password` — body `{ "new_password": "…" }`. Also clears
+  any lockout.
 
 ### `GET /auditors` · `POST /auditors` · `DELETE /auditors/{address}`
 

@@ -48,7 +48,7 @@ export default function HomePage() {
           <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-bold tracking-wide ${roleMeta?.cls || 'bg-slate-100 text-slate-600'}`}>
             {roleName.toUpperCase()}
             <span className="font-mono text-slate-400">
-              <ShortAddress address={user.wallet} />
+              {user.wallet ? <ShortAddress address={user.wallet} /> : user.username}
             </span>
           </span>
         }

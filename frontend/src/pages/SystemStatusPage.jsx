@@ -77,7 +77,7 @@ export default function SystemStatusPage() {
   }
 
   const s = adminData; // may be null for non-admins
-  const own = { wallet: user?.wallet, role: user?.role };
+  const own = { wallet: user?.wallet, username: user?.username, role: user?.role };
 
   return (
     <div>
@@ -159,7 +159,7 @@ export default function SystemStatusPage() {
           {[
             ['KPI registry', kpiCount ?? '—'],
             ['Your role', (own.role || 'participant')],
-            ['Wallet', own.wallet ? `${own.wallet.slice(0, 6)}…${own.wallet.slice(-4)}` : '—'],
+            ['Identity', own.wallet ? `${own.wallet.slice(0, 6)}…${own.wallet.slice(-4)}` : (own.username || '—')],
           ].map(([label, value]) => (
             <div key={label} className="card p-4 text-center">
               <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">{label}</p>

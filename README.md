@@ -116,6 +116,8 @@ duplicate CIDs. Only the owner (backend oracle wallet) can write.
 | `GET` | `/auth/me` | Session wallet + role (auth required) |
 | `GET/POST/DELETE` | `/auditors` | Auditor allowlist (view: auditor, write: admin) |
 | `GET/POST/DELETE` | `/admins` | Runtime admin management (write: admin; env bootstrap is non-removable) |
+| `POST` | `/auth/register` · `/auth/login` | Username + password sign-up / sign-in (non-signing identities) |
+| `GET/POST/PATCH` | `/users` | Account management: list, create, change role / deactivate (admin) |
 | `POST` | `/report` | Upload PDF → pin IPFS → AI extract → score (auth required) |
 | `GET` | `/reports?status=ALL&mine=true` | Reports, newest-first, stage filter + submitter scoping |
 | `GET` | `/report/{id}` | Single report detail |
@@ -133,9 +135,16 @@ duplicate CIDs. Only the owner (backend oracle wallet) can write.
 > Excel benchmark workbook is scoring data and is **not** uploaded through the UI.
 
 1. **Sign in**: open http://localhost:5173 — the app is login-first and redirects
-   to **/login**. Connect MetaMask and sign the one-time nonce; the sidebar wallet
-   panel shows your role (`admin` > `auditor` > `participant`). Demo admin-login
-   steps live in `docs/auth.md`.
+   to **/login**, which offers two ways in:
+   - **MetaMask** — for auditors and admins: sign the one-time nonce. The wallet
+     is the cryptographic identity, so it is the only thing that can approve a
+     verdict.
+   - **Username & password** — for everyone else (or press *Create an account*
+     on the same screen): upload reports, submit forms, track your own
+     submissions.
+
+   The sidebar identity panel shows your role. Demo admin-login steps live in
+   `docs/auth.md`.
 2. **Ingestion**: on the role-aware **Overview** open **Report Ingestion**
    (`/upload`) and upload `sample_reports/NOVA_ESG_Report_2024.pdf` with company
    ID `NOVA`. Watch the file get pinned to IPFS (real Pinata CID), extracted by
@@ -152,6 +161,23 @@ duplicate CIDs. Only the owner (backend oracle wallet) can write.
 
 Admins additionally get **System Status** (`/status`), and everyone can browse
 the live **KPI Registry** (`/kpis`).
+
+## Identity & roles (the two-minute version)
+
+| | **Wallet** (MetaMask) | **Account** (username + password) |
+|---|---|---|
+| Proves identity by | signing a one-time nonce | a salted PBKDF2 password hash |
+| Can approve a verdict | ✅ yes | ❌ never (no key to sign with) |
+| Where roles are assigned | **Users & Roles** → *Auditor allowlist* / *Administrators* | **Users & Roles** → *Accounts* |
+
+| Role | Get it by | Can do |
+|---|---|---|
+| `admin` | `ADMIN_ADDRESSES` (bootstrap, cannot be removed) or granted at runtime | everything, incl. accounts, allowlists, status |
+| `auditor` | a wallet added to the auditor allowlist | approve verdicts |
+| `participant` | default for any new identity | upload reports, submit forms, track own submissions |
+
+Roles are baked into the session at sign-in — after a change, sign out and in
+again. Full model: [`docs/auth.md`](docs/auth.md).
 
 ## Utility scripts
 

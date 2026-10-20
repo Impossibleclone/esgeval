@@ -12,7 +12,7 @@ import datetime
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, require_auth
+from app.api.deps import get_db, identity_label, require_auth
 from app.config import settings
 from app.models import ESGReport
 from app.schemas import FormSubmission
@@ -37,7 +37,7 @@ async def submit_form(
         "company_id": payload.company_id,
         "reporting_period": payload.reporting_period,
         "metrics": metrics,
-        "submitted_by": wallet["sub"],
+        "submitted_by": identity_label(wallet),
     }
     cid = pin_json_payload(json_doc, f"{payload.company_id}_form_submission.json")
 
@@ -54,7 +54,7 @@ async def submit_form(
         provisional_score=provisional_score,
         metrics=metrics,
         score_breakdown=breakdown,
-        submitted_by=wallet["sub"],
+        submitted_by=identity_label(wallet),
         extraction_mode="single_pass",
     )
     db.add(report)

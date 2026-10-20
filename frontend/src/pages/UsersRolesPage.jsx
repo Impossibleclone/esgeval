@@ -1,10 +1,17 @@
 // Users & Roles — one place to manage who can do what (RBAC §9/§11).
-// Tabs: Auditor allowlist (approve verdicts) + Administrators (governance).
-// Admins manage both; auditors get a read-only view of both.
+//
+// Two identity types, one role system:
+//   wallet  → MetaMask. Can sign, therefore can approve verdicts.
+//             Roles: auditor (Auditor allowlist), admin (Administrators tab).
+//   account → username + password. Cannot sign, therefore never approves.
+//             Roles: participant, admin (Accounts tab).
+//
+// Admins manage everything; auditors get a read-only view of the wallet tabs.
 
 import { useEffect, useState } from 'react';
 import {
   UserCheck, ShieldCheck, Crown, Trash2, Plus, Loader2, ShieldAlert, Inbox, Link2, Lock, KeyRound,
+  UserRound, RotateCcw, UserX, UserCheck2, Info, Wallet,
 } from 'lucide-react';
 import { api } from '../lib/auth';
 import { useAuth } from '../context/AuthContext';
@@ -15,6 +22,7 @@ const DEFAULT_ETHERSCAN = 'https://amoy.polygonscan.com/address';
 const TABS = [
   { id: 'auditors', label: 'Auditor allowlist', hint: 'Wallets that can approve verdicts' },
   { id: 'admins', label: 'Administrators', hint: 'Wallets with full governance access' },
+  { id: 'accounts', label: 'Accounts', hint: 'Username + password users' },
 ];
 
 export default function UsersRolesPage() {
@@ -23,6 +31,7 @@ export default function UsersRolesPage() {
 
   const [auditors, setAuditors] = useState([]);
   const [admins, setAdmins] = useState([]);
+  const [accounts, setAccounts] = useState([]);
   const [status, setStatus] = useState('loading'); // loading | ready | error
   const [error, setError] = useState(null);
   const [message, setMessage] = useState(null);
@@ -34,6 +43,11 @@ export default function UsersRolesPage() {
       const [a, m] = await Promise.all([api.get('/auditors'), api.get('/admins')]);
       setAuditors(a.data.auditors || []);
       setAdmins(m.data.admins || []);
+      // Account management is admin-only (auditors get a read-only view).
+      if (user?.isAdmin) {
+        const u = await api.get('/users');
+        setAccounts(u.data.users || []);
+      }
       setStatus('ready');
     } catch {
       setStatus('error');
@@ -122,6 +136,8 @@ export default function UsersRolesPage() {
       {error && <p className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-600">{error}</p>}
       {message && <p className="mb-4 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-600">{message}</p>}
 
+      <RoleExplainer />
+
       {tab === 'auditors' ? (
         <AllowlistPanel
           kind="auditors"
@@ -138,7 +154,7 @@ export default function UsersRolesPage() {
           iconClass="bg-indigo-50 text-indigo-600"
           rowMetaHint="approve verdicts"
         />
-      ) : (
+      ) : tab === 'admins' ? (
         <AdminPanel
           canManage={canManage}
           loading={status === 'loading'}
@@ -146,6 +162,13 @@ export default function UsersRolesPage() {
           onAdd={(address) => handleAdd('admins', address)}
           onRemove={(addr) => handleRemove('admins', addr)}
           error={error}
+        />
+      ) : (
+        <AccountsPanel
+          accounts={accounts}
+          loading={status === 'loading'}
+          canManage={canManage}
+          onChanged={load}
         />
       )}
 
@@ -336,4 +359,257 @@ function Gate({ icon, title, text }) {
       <p className="max-w-md text-sm text-slate-500">{text}</p>
     </div>
   );
+}
+
+function RoleExplainer() {
+  return (
+    <div className="card mb-6 p-6">
+      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-slate-400">
+        <Info className="h-3.5 w-3.5" /> How roles work here
+      </p>
+      <div className="mt-4 grid gap-5 lg:grid-cols-3">
+        <div>
+          <p className="text-xs font-bold text-slate-800">1 · Who are you?</p>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+            Every person signs in as one of two <span className="font-semibold text-slate-700">identity types</span>:
+          </p>
+          <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-500">
+            <li className="flex gap-1.5">
+              <Wallet className="mt-0.5 h-3 w-3 shrink-0 text-indigo-500" />
+              <span><span className="font-semibold text-slate-700">Wallet</span> — MetaMask. Proves identity by signature, so it can sign a verdict.</span>
+            </li>
+            <li className="flex gap-1.5">
+              <UserRound className="mt-0.5 h-3 w-3 shrink-0 text-emerald-500" />
+              <span><span className="font-semibold text-slate-700">Account</span> — username + password. Cannot sign, so it can never approve.</span>
+            </li>
+          </ul>
+        </div>
+        <div>
+          <p className="text-xs font-bold text-slate-800">2 · What can you do?</p>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+            Each identity carries one <span className="font-semibold text-slate-700">role</span> (admin &gt; auditor &gt; participant):
+          </p>
+          <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-500">
+            <li><span className="font-semibold text-violet-700">Admin</span> — manage accounts, roles, allowlists, system status.</li>
+            <li><span className="font-semibold text-indigo-700">Auditor</span> — review and approve verdicts (wallet only).</li>
+            <li><span className="font-semibold text-slate-700">Participant</span> — upload reports, submit forms, track your own submissions.</li>
+          </ul>
+        </div>
+        <div>
+          <p className="text-xs font-bold text-slate-800">3 · Where do I assign it?</p>
+          <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-500">
+            <li><span className="font-semibold text-slate-700">Auditor allowlist</span> tab → add a wallet that may approve.</li>
+            <li><span className="font-semibold text-slate-700">Administrators</span> tab → grant admin to a wallet.</li>
+            <li><span className="font-semibold text-slate-700">Accounts</span> tab → create username users, set their role, reset passwords, deactivate access.</li>
+            <li className="rounded-lg bg-amber-50 px-2 py-1.5 text-amber-700">
+              <span className="font-semibold">Bootstrap admins</span> — the first admin wallet(s) come from{' '}
+              <code className="font-mono text-[10px]">ADMIN_ADDRESSES</code> in the environment. They are always
+              admin and cannot be deleted here, so you can never lock yourself out.
+            </li>
+          </ul>
+        </div>
+      </div>
+      <p className="mt-4 text-[11px] text-slate-400">
+        Roles are baked into the session at sign-in — after a change, sign out and sign back in.
+      </p>
+    </div>
+  );
+}
+
+function AccountsPanel({ accounts, loading, canManage, onChanged }) {
+  const [form, setForm] = useState({ username: '', email: '', password: '', role: 'participant' });
+  const [busy, setBusy] = useState(false);
+  const [localError, setLocalError] = useState(null);
+  const [localMessage, setLocalMessage] = useState(null);
+
+  const setField = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setLocalError(null);
+    setLocalMessage(null);
+    if (!form.username.trim() || !form.password) {
+      setLocalError('Username and password are required.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { data } = await api.post('/users', {
+        username: form.username.trim(),
+        email: form.email.trim() || undefined,
+        password: form.password,
+        role: form.role,
+      });
+      setLocalMessage(data.message);
+      setForm({ username: '', email: '', password: '', role: 'participant' });
+      await onChanged();
+    } catch (err) {
+      setLocalError(err?.response?.data?.detail || 'Could not create the account.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changeRole = async (account, role) => {
+    setLocalError(null);
+    setLocalMessage(null);
+    try {
+      const { data } = await api.patch(`/users/${account.id}`, { role });
+      setLocalMessage(data.message);
+      await onChanged();
+    } catch (err) {
+      setLocalError(err?.response?.data?.detail || 'Could not change the role.');
+    }
+  };
+
+  const toggleActive = async (account) => {
+    setLocalError(null);
+    setLocalMessage(null);
+    try {
+      const { data } = await api.patch(`/users/${account.id}`, { is_active: !account.is_active });
+      setLocalMessage(data.message);
+      await onChanged();
+    } catch (err) {
+      setLocalError(err?.response?.data?.detail || 'Could not update the account.');
+    }
+  };
+
+  const resetPassword = async (account) => {
+    const next = window.prompt(`New password for "${account.username}" (min 10 characters):`);
+    if (!next) return;
+    setLocalError(null);
+    setLocalMessage(null);
+    try {
+      const { data } = await api.post(`/users/${account.id}/password`, { new_password: next });
+      setLocalMessage(data.message);
+      await onChanged();
+    } catch (err) {
+      setLocalError(err?.response?.data?.detail || 'Could not reset the password.');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {canManage && (
+        <form onSubmit={submit} className="card p-6">
+          <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">
+            <span className="inline-flex items-center gap-1.5"><UserPlusIcon /> Create an account</span>
+          </p>
+          <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+            Username + password users can upload reports and submit forms. They can never approve
+            verdicts — that always requires a wallet. Promote one to admin below if needed.
+          </p>
+          <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <input value={form.username} onChange={setField('username')} placeholder="Username" className="input" />
+            <input value={form.email} onChange={setField('email')} placeholder="Email (optional)" className="input" />
+            <input type="password" value={form.password} onChange={setField('password')} placeholder="Password (min 10 chars)" className="input" />
+            <select value={form.role} onChange={setField('role')} className="input">
+              <option value="participant">Role: Participant</option>
+              <option value="admin">Role: Admin</option>
+            </select>
+          </div>
+          <div className="mt-4 flex items-center gap-3">
+            <button type="submit" disabled={busy} className="btn-primary disabled:opacity-60">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+              Create account
+            </button>
+          </div>
+          {localError && <p className="mt-3 text-xs font-medium text-red-600">{localError}</p>}
+          {localMessage && <p className="mt-3 text-xs font-medium text-emerald-600">{localMessage}</p>}
+        </form>
+      )}
+
+      {loading ? (
+        <div className="card flex items-center justify-center gap-2 p-10 text-sm text-slate-400">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+        </div>
+      ) : !accounts.length ? (
+        <div className="card flex flex-col items-center gap-2 p-10 text-center">
+          <Inbox className="h-8 w-8 text-slate-300" />
+          <p className="text-sm font-semibold text-slate-600">No accounts yet</p>
+          <p className="text-xs text-slate-400">
+            People can also sign up themselves from the login screen.
+          </p>
+        </div>
+      ) : (
+        <div className="card divide-y divide-slate-100 overflow-hidden">
+          {accounts.map((a) => (
+            <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                  <UserRound className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 truncate text-sm font-semibold text-slate-800">
+                    {a.username}
+                    {!a.is_active && (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">Deactivated</span>
+                    )}
+                    {a.locked && (
+                      <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-500">Locked</span>
+                    )}
+                  </p>
+                  <p className="truncate text-[11px] text-slate-400">
+                    {a.email || 'no email'} · last sign-in{' '}
+                    {a.last_login_at ? new Date(a.last_login_at).toLocaleString() : 'never'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-bold tracking-wide ${
+                    a.role === 'admin'
+                      ? 'bg-violet-100 text-violet-700'
+                      : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  {a.role.toUpperCase()}
+                </span>
+                {canManage && (
+                  <>
+                    <select
+                      value={a.role}
+                      onChange={(e) => changeRole(a, e.target.value)}
+                      className="input w-auto py-1 text-xs"
+                      title="Change role"
+                    >
+                      <option value="participant">Participant</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                    <button
+                      onClick={() => resetPassword(a)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" /> Password
+                    </button>
+                    <button
+                      onClick={() => toggleActive(a)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        a.is_active
+                          ? 'border-red-100 bg-red-50 text-red-600 hover:bg-red-100'
+                          : 'border-emerald-100 bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
+                      }`}
+                    >
+                      {a.is_active ? <UserX className="h-3.5 w-3.5" /> : <UserCheck2 className="h-3.5 w-3.5" />}
+                      {a.is_active ? 'Deactivate' : 'Activate'}
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!canManage && !loading && (
+        <p className="text-[11px] text-slate-400">
+          You are an auditor — this view is read-only. Ask an admin to manage accounts.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function UserPlusIcon() {
+  return <UserRound className="h-3.5 w-3.5" />;
 }

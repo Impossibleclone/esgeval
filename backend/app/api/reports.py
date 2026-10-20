@@ -5,7 +5,7 @@ import time
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, require_auth, require_auth_optional
+from app.api.deps import get_db, identity_label, require_auth, require_auth_optional
 from app.config import settings
 from app.models import ESGReport
 from app.services import rag
@@ -104,7 +104,7 @@ async def upload_report(
         provisional_score=provisional_score,
         metrics=metrics,
         score_breakdown=breakdown,
-        submitted_by=wallet["sub"],
+        submitted_by=identity_label(wallet),
         extraction_mode=extraction_mode,
     )
     db.add(report)
@@ -145,7 +145,7 @@ async def get_reports(
                 status_code=401,
                 detail="Authentication required to list your submissions.",
             )
-        query = query.filter(ESGReport.submitted_by == wallet["sub"])
+        query = query.filter(ESGReport.submitted_by == identity_label(wallet))
     reports = query.order_by(ESGReport.id.desc()).all()
     return [serialize_report(r) for r in reports]
 

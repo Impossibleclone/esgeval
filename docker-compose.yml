@@ -3,9 +3,10 @@ services:
     image: postgres:15
     container_name: esg_db
     environment:
-      POSTGRES_USER: esg_user
-      POSTGRES_PASSWORD: esg_password
-      POSTGRES_DB: esg_eval_db
+      # Dev defaults; override with a .env / secret manager in production.
+      POSTGRES_USER: ${POSTGRES_USER:-esg_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-esg_password}
+      POSTGRES_DB: ${POSTGRES_DB:-esg_eval_db}
     ports:
       - "5432:5432"
     volumes:
@@ -31,7 +32,8 @@ services:
     env_file:
       - ./backend/.env
     environment:
-      - DATABASE_URL=postgresql+psycopg2://esg_user:esg_password@db:5432/esg_eval_db
+      # Dev default; point at a managed Postgres in production.
+      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg2://esg_user:esg_password@db:5432/esg_eval_db}
     volumes:
       - ./backend:/app  # Live reload for local development
     depends_on:

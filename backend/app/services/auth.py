@@ -16,6 +16,12 @@ Roles are resolved deterministically from the allowlist tables:
     auditor        address in the ``auditors`` allowlist (admin-managed)
     participant    any other verified wallet (can upload / submit)
 
+There is a second identity type — **username + password accounts** (see
+:mod:`app.services.users`) for people who do not sign with a wallet. They get
+the same role system and the same JWT shape, but their session carries
+``auth_type="password"`` and can never approve a verdict (approval requires a
+wallet signature).
+
 Signatures and JWTs never leave the backend; the frontend only ever holds the
 token. GET/read endpoints stay public (the public ledger is a feature), while
 mutating endpoints are gated via ``app.api.deps.require_auth/require_roles``.
@@ -106,15 +112,45 @@ def verify_challenge(db: Session, address: str, signature: str) -> tuple[str, st
         raise ValueError("Signature does not match the claimed wallet address.")
 
     role = resolve_role(db, addr)
+    token = mint_session_token(addr, role, auth_type="wallet")
+    return token, addr, role
+
+
+def mint_session_token(
+    subject: str, role: str, *, auth_type: str, username: str | None = None
+) -> str:
+    """Mint a role-scoped session JWT.
+
+    ``auth_type`` is ``"wallet"`` (identity proved by an EIP-191 signature) or
+    ``"password"`` (identity proved by a username + password). The backend
+    uses it to refuse signing actions for password sessions.
+    """
     issued = datetime.datetime.utcnow()
     payload = {
-        "sub": addr,
+        "sub": subject,
         "role": role,
+        "auth_type": auth_type,
         "iat": int(issued.timestamp()),
         "exp": int((issued + datetime.timedelta(hours=settings.jwt_ttl_hours)).timestamp()),
     }
-    token = jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
-    return token, addr, role
+    if username:
+        payload["username"] = username
+    return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
+
+
+def authenticate_account(db: Session, username: str, password: str) -> tuple[str, str, str]:
+    """Verify username + password and mint a session JWT.
+
+    Returns ``(token, username, role)`` or raises ``AccountError`` with a
+    user-safe reason (invalid credentials, deactivated, locked out).
+    """
+    from app.services import users as users_service
+
+    row = users_service.authenticate(db, username, password)
+    token = mint_session_token(
+        row.username, row.role, auth_type="password", username=row.username
+    )
+    return token, row.username, row.role
 
 
 def resolve_role(db: Session, address: str) -> str:

@@ -53,6 +53,23 @@ TABLE_COLUMN_DDL = {
         "added_by": "VARCHAR",
         "created_at": "TIMESTAMP",
     },
+    # Username + password identities for users who do not sign with a wallet
+    # (company participants, back-office staff). They can never approve a
+    # report — that needs a wallet signature — but they can hold the same
+    # roles and are managed from the app like every other identity.
+    "users": {
+        "id": "SERIAL PRIMARY KEY",
+        "username": "VARCHAR",
+        "email": "VARCHAR",
+        "password_hash": "VARCHAR",
+        "role": "VARCHAR DEFAULT 'participant'",
+        "is_active": "BOOLEAN DEFAULT TRUE",
+        "created_by": "VARCHAR",
+        "created_at": "TIMESTAMP",
+        "last_login_at": "TIMESTAMP",
+        "failed_attempts": "INTEGER DEFAULT 0",
+        "locked_until": "TIMESTAMP",
+    },
 }
 
 # Backwards-compatible alias for consumers of the old single-table dict.
@@ -122,3 +139,30 @@ class Admin(Base):
     address = Column(String, index=True)  # normalized lowercase
     added_by = Column(String, nullable=True)  # wallet that granted this role
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+
+class UserAccount(Base):
+    """A username + password identity (no wallet, therefore no signing key).
+
+    Roles work exactly as they do for wallets (``participant`` / ``auditor`` /
+    ``admin``), but a password session can never *approve* a report: signing
+    the verdict is what proves the oracle's identity, so approval always
+    requires a wallet session (see ``app.api.deps.require_wallet``).
+
+    Passwords are stored as PBKDF2-HMAC-SHA256 hashes with a per-user salt —
+    never in plain text, never reversible.
+    """
+
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String, unique=True, index=True)  # normalized lowercase
+    email = Column(String, nullable=True)
+    password_hash = Column(String)
+    role = Column(String, default="participant")  # participant | auditor | admin
+    is_active = Column(Boolean, default=True)  # deactivated instead of deleted
+    created_by = Column(String, nullable=True)  # admin who created the account
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    last_login_at = Column(DateTime, nullable=True)
+    failed_attempts = Column(Integer, default=0)  # consecutive failed logins
+    locked_until = Column(DateTime, nullable=True)  # lockout window

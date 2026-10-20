@@ -17,7 +17,14 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.database import get_db
 from app.services.auth import decode_token
 
-__all__ = ["get_db", "require_auth", "require_auth_optional", "require_roles"]
+__all__ = [
+    "get_db",
+    "require_auth",
+    "require_auth_optional",
+    "require_roles",
+    "require_wallet",
+    "identity_label",
+]
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -69,3 +76,31 @@ def require_roles(*roles: str):
         return wallet
 
     return _check
+
+
+def require_wallet(session: dict = Depends(require_auth)) -> dict:
+    """Require a *wallet* session (MetaMask), not a username/password one.
+
+    Approving a report is a cryptographic act: the verdict is signed with the
+    auditor's wallet, and that signature is what the chain and the public
+    ledger attest to. A password account has no key to sign with, so it can
+    never approve — separation of duties by construction.
+    """
+    if session.get("auth_type", "wallet") != "wallet":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This action requires a MetaMask wallet session — a "
+                   "username/password account cannot sign.",
+        )
+    return session
+
+
+def identity_label(session: dict) -> str:
+    """The audit-trail identity of a session: username or wallet address.
+
+    Stored in ``esg_reports.submitted_by`` so the platform can attribute a
+    submission to whoever actually made it, whichever way they signed in.
+    """
+    if session.get("auth_type") == "password":
+        return session.get("username") or session.get("sub", "")
+    return session.get("sub", "")

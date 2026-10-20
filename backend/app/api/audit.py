@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, require_roles
+from app.api.deps import get_db, require_auth, require_roles, require_wallet
 from app.config import settings
 from app.models import ESGReport
 from app.schemas import AuditApproval
@@ -17,6 +17,7 @@ async def approve_report(
     approval: AuditApproval,
     db: Session = Depends(get_db),
     auditor: dict = Depends(require_roles("auditor")),
+    wallet_session: dict = Depends(require_wallet),
 ):
     report = db.query(ESGReport).filter(ESGReport.id == approval.report_id).first()
     if not report:

@@ -1,27 +1,39 @@
-// Login-first entry point: prove the wallet with a one-time MetaMask
-// signature. The server mints a role-scoped JWT (admin > auditor >
-// participant), and the landing page afterwards is role-aware.
+// Login-first entry point with two identity types:
+//
+//   MetaMask  → for auditors/admins who must *sign* (approving a verdict is
+//               a cryptographic act). One-time nonce + EIP-191 signature.
+//   Username  → for everyone else (company staff, reviewers). A password
+//               session can never approve — approval needs a wallet.
+//
+// The server mints a role-scoped JWT (admin > auditor > participant) for
+// either path, and the landing page afterwards is role-aware.
 
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
   Leaf, Loader2, Wallet, ShieldCheck, UserCheck, Building2, Lock, Shuffle,
+  KeyRound, UserPlus, ArrowLeft,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
-  const { user, checked, login } = useAuth();
+  const { user, checked, login, loginWithPassword, registerAccount } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [method, setMethod] = useState('wallet'); // wallet | password
+  const [mode, setMode] = useState('login'); // login | register
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [form, setForm] = useState({ username: '', password: '', confirm: '', email: '' });
 
   // Already signed in → straight to the workspace.
   if (checked && user) {
     return <Navigate to={location.state?.from || '/'} replace />;
   }
 
-  const handleLogin = async () => {
+  const setField = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const handleWalletLogin = async () => {
     setBusy(true);
     setError(null);
     try {
@@ -31,6 +43,40 @@ export default function LoginPage() {
       setError(err?.response?.data?.detail || err?.message || 'Sign-in failed');
       setBusy(false);
     }
+  };
+
+  const handlePasswordLogin = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await loginWithPassword(form.username.trim(), form.password);
+    } catch (err) {
+      setError(err?.response?.data?.detail || 'Sign-in failed');
+      setBusy(false);
+    }
+  };
+
+  const handleRegister = async (e) => {
+    e.preventDefault();
+    setError(null);
+    if (form.password !== form.confirm) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await registerAccount(form.username.trim(), form.password, form.email.trim());
+    } catch (err) {
+      setError(err?.response?.data?.detail || 'Could not create the account.');
+      setBusy(false);
+    }
+  };
+
+  const switchTo = (nextMethod, nextMode) => {
+    setMethod(nextMethod);
+    setMode(nextMode);
+    setError(null);
   };
 
   return (
@@ -52,25 +98,164 @@ export default function LoginPage() {
           </div>
 
           <h1 className="mt-6 text-xl font-bold text-slate-900">Sign in to the workspace</h1>
-          <p className="mt-1 text-sm leading-relaxed text-slate-500">
-            Sign a one-time challenge with MetaMask to prove your wallet — no password.
-            Your role (Admin · Auditor · Company participant) is applied automatically and
-            enforced server-side on every request.
-          </p>
 
-          <button
-            onClick={handleLogin}
-            disabled={busy || !checked}
-            className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-slate-700 disabled:opacity-60"
-          >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wallet className="h-4 w-4" />}
-            {busy ? 'Signing…' : 'Connect & sign in'}
-          </button>
+          {/* Identity type switch */}
+          <div className="mt-4 grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-slate-50 p-1">
+            <button
+              onClick={() => switchTo('wallet', 'login')}
+              className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                method === 'wallet' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Wallet className="h-3.5 w-3.5" /> MetaMask
+            </button>
+            <button
+              onClick={() => switchTo('password', 'login')}
+              className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                method === 'password' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <KeyRound className="h-3.5 w-3.5" /> Username
+            </button>
+          </div>
 
-          {error && (
-            <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium leading-relaxed text-red-600">
-              {error}
-            </p>
+          {method === 'wallet' ? (
+            <>
+              <p className="mt-4 text-sm leading-relaxed text-slate-500">
+                Sign a one-time challenge with MetaMask to prove your wallet — no password.
+                Your role (Admin · Auditor · Company participant) is applied automatically and
+                enforced server-side on every request.
+              </p>
+
+              <button
+                onClick={handleWalletLogin}
+                disabled={busy || !checked}
+                className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-slate-700 disabled:opacity-60"
+              >
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wallet className="h-4 w-4" />}
+                {busy ? 'Signing…' : 'Connect & sign in'}
+              </button>
+
+              {error && (
+                <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium leading-relaxed text-red-600">
+                  {error}
+                </p>
+              )}
+
+              <p className="mt-4 rounded-xl bg-indigo-50/70 px-3 py-2.5 text-[11px] leading-relaxed text-indigo-700">
+                <span className="font-semibold">Use MetaMask if you approve verdicts.</span>{' '}
+                Auditors and admins sign the score with their wallet — that signature is
+                what the blockchain attests to. A username account can never approve.
+              </p>
+            </>
+          ) : mode === 'login' ? (
+            <>
+              <p className="mt-4 text-sm leading-relaxed text-slate-500">
+                Sign in with your account to upload reports, submit KPI forms and track
+                the audit queue. Your role is applied automatically.
+              </p>
+
+              <form onSubmit={handlePasswordLogin} className="mt-5 space-y-3">
+                <input
+                  value={form.username}
+                  onChange={setField('username')}
+                  placeholder="Username"
+                  autoComplete="username"
+                  className="input"
+                />
+                <input
+                  type="password"
+                  value={form.password}
+                  onChange={setField('password')}
+                  placeholder="Password"
+                  autoComplete="current-password"
+                  className="input"
+                />
+                <button
+                  type="submit"
+                  disabled={busy || !form.username || !form.password}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-slate-700 disabled:opacity-60"
+                >
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+                  {busy ? 'Signing in…' : 'Sign in'}
+                </button>
+              </form>
+
+              {error && (
+                <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium leading-relaxed text-red-600">
+                  {error}
+                </p>
+              )}
+
+              <button
+                onClick={() => switchTo('password', 'register')}
+                className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 hover:text-emerald-500"
+              >
+                <UserPlus className="h-3.5 w-3.5" /> Create an account
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="mt-4 text-sm leading-relaxed text-slate-500">
+                Create a participant account to submit reports and forms. An
+                administrator can promote you to admin from <span className="font-semibold">Users &amp; Roles</span>.
+              </p>
+
+              <form onSubmit={handleRegister} className="mt-5 space-y-3">
+                <input
+                  value={form.username}
+                  onChange={setField('username')}
+                  placeholder="Username (3-32 chars)"
+                  autoComplete="username"
+                  className="input"
+                />
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={setField('email')}
+                  placeholder="Email (optional)"
+                  autoComplete="email"
+                  className="input"
+                />
+                <input
+                  type="password"
+                  value={form.password}
+                  onChange={setField('password')}
+                  placeholder="Password (min 10 characters)"
+                  autoComplete="new-password"
+                  className="input"
+                />
+                <input
+                  type="password"
+                  value={form.confirm}
+                  onChange={setField('confirm')}
+                  placeholder="Confirm password"
+                  autoComplete="new-password"
+                  className="input"
+                />
+                <button
+                  type="submit"
+                  disabled={busy || !form.username || !form.password}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-slate-700 disabled:opacity-60"
+                >
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+                  {busy ? 'Creating…' : 'Create account'}
+                </button>
+              </form>
+
+              {error && (
+                <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium leading-relaxed text-red-600">
+                  {error}
+                </p>
+              )}
+
+              <button
+                onClick={() => switchTo('password', 'login')}
+                className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-700"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Back to sign in
+              </button>
+            </>
           )}
 
           <div className="mt-6 space-y-2">
@@ -78,13 +263,13 @@ export default function LoginPage() {
               icon={ShieldCheck}
               cls="bg-violet-50 text-violet-600"
               title="Admin"
-              desc="Manages the auditor allowlist and audits reports"
+              desc="Manages accounts, roles, the auditor allowlist and system status"
             />
             <RoleRow
               icon={UserCheck}
               cls="bg-indigo-50 text-indigo-600"
               title="Auditor"
-              desc="Allowlisted wallets review and approve reports"
+              desc="Allowlisted wallets review and approve reports (wallet sign-in only)"
             />
             <RoleRow
               icon={Building2}
