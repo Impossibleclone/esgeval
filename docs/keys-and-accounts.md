@@ -9,7 +9,7 @@ Status as of 2026-10-20 (verified live via `GET /system/status`):
 | `ADMIN_ADDRESSES` | ✅ 2 bootstrap admins | `backend/.env` |
 | `JWT_SECRET` | ✅ now a real 32-byte secret | `backend/.env` |
 | `CHAIN_PRIVATE_KEY` | ✅ gas wallet generated | `backend/.env` + `~/.esgeval/chain_wallet.json` |
-| `ALCHEMY_RPC_URL` | ❗ **needs you** (account) | `backend/.env` |
+| `ALCHEMY_RPC_URL` | ⚠️ set, **Polygon Amoy not enabled on the app yet** | `backend/.env` |
 | `CONTRACT_ADDRESS` | ❗ follows the RPC + gas | written by the deploy script |
 | Foundry (`forge`) | ✅ installed | `~/.config/.foundry/bin` |
 | `ESGRegistry.sol` | ✅ compiles | `contracts/` |
@@ -28,12 +28,19 @@ provider, and it embeds your provider key (so treat it like a key).
 ### Option A — Alchemy (recommended, free tier)
 
 1. Sign up: <https://www.alchemy.com/> (Google/GitHub login).
-2. Dashboard → **Create App** → name it (e.g. `esgeval`) → **Network: Polygon
-   Amoy** → **Create**.
-3. On the app page, copy the **Polygon Amoy** RPC URL. It looks like:
-   ```
-   https://polygon-amoy.g.alchemy.com/v2/AbCdEf123456...
-   ```
+2. Dashboard → **Create App** → name it (e.g. `esgeval`) → **Create**.
+3. Open the app's **Networks** tab
+   (<https://dashboard.alchemy.com/apps> → your app → *Networks*):
+   - if **Polygon Amoy** is not listed as *Enabled*, **enable it** — this is
+     the step people miss, and the symptom is
+     `MATIC_AMOY is not enabled for this app`;
+   - then copy the **Polygon Amoy** RPC URL. It looks like:
+     ```
+     https://polygon-amoy.g.alchemy.com/v2/AbCdEf123456...
+     ```
+   - ⚠️ The **Ethereum** endpoint (`eth-mainnet…`) is the wrong network — the
+     same key works for Amoy, only the hostname changes. The deploy script
+     refuses an Ethereum URL.
 4. Put it in `backend/.env`:
    ```
    ALCHEMY_RPC_URL=https://polygon-amoy.g.alchemy.com/v2/AbCdEf123456...
@@ -45,7 +52,8 @@ provider, and it embeds your provider key (so treat it like a key).
      "$ALCHEMY_RPC_URL"
    ```
    → `{"jsonrpc":"2.0","id":1,"result":"0x13882"}` — `0x13882` = **80002 =
-   Amoy**. If you get a different chain id, you picked the wrong network.
+   Amoy**. If you get a different chain id, you picked the wrong network; if
+   you get `MATIC_AMOY is not enabled for this app`, go back to step 3.
 
 ### Option B — a public endpoint (no signup)
 

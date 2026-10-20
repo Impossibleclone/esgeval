@@ -42,9 +42,19 @@ RPC="${ALCHEMY_RPC_URL:-}"
 if [ -z "$RPC" ]; then
   echo "✗ ALCHEMY_RPC_URL is empty."
   echo "  Get a free Polygon Amoy RPC: https://www.alchemy.com/ → Create app → Polygon → Amoy"
+  echo "  The endpoint must be https://polygon-amoy.g.alchemy.com/v2/<KEY>"
   echo "  (a public endpoint works too — see docs/keys-and-accounts.md)"
   exit 1
 fi
+
+case "$RPC" in
+  *eth-mainnet*|*eth-sepolia*)
+    echo "✗ That endpoint points at an Ethereum network."
+    echo "  This project deploys to Polygon Amoy — use:"
+    echo "    https://polygon-amoy.g.alchemy.com/v2/<KEY>"
+    exit 1
+    ;;
+esac
 
 KEY="${CHAIN_PRIVATE_KEY:-}"
 if [ -z "$KEY" ]; then
@@ -64,8 +74,18 @@ echo "Chain id : $CHAIN_ID  (80002 = Amoy)"
 if ! BALANCE_WEI="$(cast balance "$DEPLOYER" --rpc-url "$RPC" 2>/dev/null)"; then
   echo ""
   echo "✗ Could not reach the RPC endpoint: $RPC"
-  echo "  Check the URL (Alchemy endpoints look like"
-  echo "  https://polygon-amoy.g.alchemy.com/v2/<YOUR_KEY>)."
+  echo ""
+  echo "  Most common cause — the network is not enabled on your Alchemy app:"
+  echo "    https://dashboard.alchemy.com/apps → your app → Networks → enable 'Polygon Amoy'"
+  echo ""
+  echo "  The endpoint must contain the network:"
+  echo "    Polygon Amoy : https://polygon-amoy.g.alchemy.com/v2/<KEY>   (chain id 80002)"
+  echo "    Ethereum     : https://eth-mainnet.g.alchemy.com/v2/<KEY>     (chain id 1) — wrong network"
+  echo ""
+  echo "  Check it by hand:"
+  echo "    curl -s -X POST -H 'Content-Type: application/json' \\"
+  echo "      -d '{\"jsonrpc\":\"2.0\",\"method\":\"eth_chainId\",\"params\":[],\"id\":1}' '$RPC'"
+  echo "    → expect \"result\":\"0x13882\" (80002 = Amoy)"
   exit 1
 fi
 
