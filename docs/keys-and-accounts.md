@@ -7,15 +7,24 @@ Status as of 2026-10-20 (verified live via `GET /system/status`):
 | `PINATA_API_KEY` + `PINATA_SECRET_API_KEY` | ✅ working | `backend/.env` |
 | `GROQ_API_KEY` | ✅ working | `backend/.env` |
 | `ADMIN_ADDRESSES` | ✅ 2 bootstrap admins | `backend/.env` |
-| `JWT_SECRET` | ✅ now a real 32-byte secret | `backend/.env` |
-| `CHAIN_PRIVATE_KEY` | ✅ gas wallet generated | `backend/.env` + `~/.esgeval/chain_wallet.json` |
-| `ALCHEMY_RPC_URL` | ⚠️ set, **Polygon Amoy not enabled on the app yet** | `backend/.env` |
-| `CONTRACT_ADDRESS` | ❗ follows the RPC + gas | written by the deploy script |
+| `JWT_SECRET` | ✅ real 32-byte secret | `backend/.env` |
+| `CHAIN_PRIVATE_KEY` | ✅ gas wallet generated + funded | `backend/.env` + `~/.esgeval/chain_wallet.json` |
+| `ALCHEMY_RPC_URL` | ✅ Polygon Amoy endpoint | `backend/.env` |
+| `CONTRACT_ADDRESS` | ✅ **deployed on Amoy** | `backend/.env` → `0x273e78A5f9D8D8e05f1118Df0b5a76B00b8c1358` |
 | Foundry (`forge`) | ✅ installed | `~/.config/.foundry/bin` |
-| `ESGRegistry.sol` | ✅ compiles | `contracts/` |
+| `ESGRegistry.sol` | ✅ compiles + **deployed** | `contracts/` |
 
-Only **two things are left for you**: an Alchemy RPC URL and a faucet tap for
-the gas wallet. Both take ~5 minutes.
+**The chain path is live.** A verdict was committed on Polygon Amoy and read
+back from the contract:
+
+```
+tx   0x093dd43cc1059d7e1525fccf05632409b4d254138891f1035b709958c72834cc
+     status 1 · 400,874 gas · block 50,676,961
+view https://amoy.polygonscan.com/tx/0x093dd43cc1059d7e1525fccf05632409b4d254138891f1035b709958c72834cc
+```
+
+This page is the reference for *doing it again* (a fresh machine, a new
+deployment) — the two steps below are all a new environment needs.
 
 ---
 

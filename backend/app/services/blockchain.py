@@ -61,6 +61,23 @@ def verify_auditor_signature(report: ESGReport, signature: str, claimed_address:
         return False
 
 
+def _web3_client():
+    """A Web3 client that understands Polygon (a PoA chain).
+
+    Polygon seals blocks with a 32-byte checkpoint inside ``extraData``, so
+    the raw field is 104 bytes. web3.py's validation middleware expects 32 and
+    rejects the response ("It is quite likely that you are connected to a POA
+    chain") — the POA formatter renames the field before validation sees it.
+    Without this, every read and every commit against Amoy fails.
+    """
+    from web3 import Web3
+    from web3.middleware.proof_of_authority import ExtraDataToPOAMiddleware
+
+    w3 = Web3(Web3.HTTPProvider(settings.alchemy_rpc_url))
+    w3.middleware_onion.inject(ExtraDataToPOAMiddleware, "poa", layer=0)
+    return w3
+
+
 def commit_report_to_chain(
     company_id: str,
     score: int,
@@ -86,7 +103,7 @@ def commit_report_to_chain(
         from web3 import Web3
         from eth_account import Account as EthAccount
 
-        w3 = Web3(Web3.HTTPProvider(settings.alchemy_rpc_url))
+        w3 = _web3_client()
         if not w3.is_connected():
             raise HTTPException(status_code=502, detail="Cannot reach Alchemy RPC node")
 
@@ -153,7 +170,7 @@ def read_onchain_history(company_id: str) -> list | None:
     try:
         from web3 import Web3
 
-        w3 = Web3(Web3.HTTPProvider(settings.alchemy_rpc_url))
+        w3 = _web3_client()
         if not w3.is_connected():
             return None
         contract = w3.eth.contract(address=Web3.to_checksum_address(settings.contract_address), abi=abi)

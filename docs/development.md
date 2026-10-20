@@ -57,7 +57,7 @@ backend startup and cached; the first large upload therefore does not stall.
 
 ```bash
 cd backend
-../.venv/bin/python -m pytest tests -q        # 96 tests, offline, fast
+../.venv/bin/python -m pytest tests -q        # 101 tests, offline, fast
 cd ../frontend
 npm test                                     # 23 tests (node:test, no deps)
 npm run lint                                 # oxlint — 0 warnings
@@ -74,6 +74,7 @@ npm run build                                # production bundle
 | `tests/test_auth.py` | nonce → EIP-191 sign → JWT, role resolution, allowlist, role gating |
 | `tests/test_accounts.py` | username/password accounts: hashing, policy, lockout, role gating, wallet-only approval |
 | `tests/test_error_sanitization.py` | no internal detail (URLs, secrets, key material, tracebacks) ever reaches a client |
+| `tests/test_blockchain.py` | the Polygon PoA middleware, chain-skip guards, the audit message |
 | `tests/test_upload_limits.py` | oversized uploads are rejected with 413 (the limit is real, not a label) |
 | `frontend/tests/errors.test.mjs` | the UI error mapper — a raw MetaMask/ethers dump can never be rendered |
 | `frontend/tests/imports.test.mjs` | every React hook a file uses is imported; no screen renders a raw error |

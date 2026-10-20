@@ -148,18 +148,44 @@ if [ -n "${POLYGONSCAN_API_KEY:-}" ]; then
   VERIFY_ARGS+=(--verify --verifier etherscan --etherscan-api-key "$POLYGONSCAN_API_KEY")
 fi
 
+# The Foundry script reads the key as PRIVATE_KEY (vm.envUint("PRIVATE_KEY")),
+# while the backend calls it CHAIN_PRIVATE_KEY — export it under both names.
+# vm.envUint wants a 0x-prefixed hex string, the env file has it bare.
+export PRIVATE_KEY="0x${KEY#0x}"
+
+FORGE_LOG="$(mktemp)"
+
+# Amoy enforces a minimum priority fee (25 gwei). Forge's default tip is
+# 1 wei, which the node rejects — so read the live base fee and set both the
+# max fee and the tip ourselves.
+BASE_FEE_WEI="$(cast base-fee --rpc-url "$RPC" 2>/dev/null || echo 37000000000)"
+BASE_GWEI=$(( BASE_FEE_WEI / 1000000000 ))
+MAX_FEE_GWEI=$(( BASE_GWEI * 2 + 60 ))
+TIP_GWEI=40
+echo "Gas       : base ${BASE_GWEI} gwei → max ${MAX_FEE_GWEI} gwei, tip ${TIP_GWEI} gwei"
+
 forge script script/Deploy.s.sol:DeployESGRegistry \
   --rpc-url "$RPC" \
   --broadcast \
+  --with-gas-price "${MAX_FEE_GWEI}gwei" \
+  --priority-gas-price "${TIP_GWEI}gwei" \
   "${VERIFY_ARGS[@]}" \
-  --private-key "$KEY" 2>&1 | tail -25
+  --private-key "$KEY" 2>&1 | tee "$FORGE_LOG" | tail -25
 
-if [ ! -f "$CONTRACTS/deploy-address.txt" ]; then
-  echo "✗ deployment did not produce deploy-address.txt"
+# The address is printed by the script ("ESGRegistry deployed at: 0x…").
+ADDRESS="$(grep -oE 'ESGRegistry deployed at: *0x[0-9a-fA-F]{40}' "$FORGE_LOG" | tail -1 | grep -oE '0x[0-9a-fA-F]{40}')"
+if [ -z "$ADDRESS" ] && [ -f "$CONTRACTS/deploy-address.txt" ]; then
+  ADDRESS="$(tr -d '[:space:]' < "$CONTRACTS/deploy-address.txt")"
+fi
+rm -f "$FORGE_LOG"
+
+if [ -z "$ADDRESS" ]; then
+  echo ""
+  echo "✗ The deployment did not report a contract address — nothing was written to .env."
+  echo "  Scroll up for the forge error."
   exit 1
 fi
 
-ADDRESS="$(cat "$CONTRACTS/deploy-address.txt" | tr -d '[:space:]')"
 echo ""
 echo "✓ ESGRegistry deployed at: $ADDRESS"
 
