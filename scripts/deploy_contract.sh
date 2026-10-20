@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# Deploy the ESGRegistry contract to Polygon Amoy and wire it into the backend.
+#
+#   ./scripts/deploy_contract.sh            # deploy + write CONTRACT_ADDRESS
+#   ./scripts/deploy_contract.sh --check    # only check RPC + gas balance
+#
+# Requires (in backend/.env):
+#   ALCHEMY_RPC_URL   — a Polygon Amoy JSON-RPC endpoint (docs/keys-and-accounts.md)
+#   CHAIN_PRIVATE_KEY — the gas wallet that pays for the deployment
+#
+# Writes: CONTRACT_ADDRESS in backend/.env and a fresh ABI in
+# backend/app/contracts/esg_registry_abi.json.
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENV_FILE="$ROOT/backend/.env"
+CONTRACTS="$ROOT/contracts"
+
+# Foundry lives in ~/.foundry/bin (standard) or ~/.config/.foundry/bin.
+for candidate in "$HOME/.foundry/bin" "$HOME/.config/.foundry/bin"; do
+  [ -d "$candidate" ] && export PATH="$candidate:$PATH"
+done
+
+if ! command -v forge >/dev/null 2>&1; then
+  echo "✗ forge not found. Install Foundry:  curl -L https://foundry.paradigm.xyz | bash && foundryup"
+  exit 1
+fi
+
+if [ ! -f "$ENV_FILE" ]; then
+  echo "✗ $ENV_FILE not found"
+  exit 1
+fi
+
+# Load backend/.env into the environment (KEY=VALUE lines only).
+set -a
+# shellcheck disable=SC1090
+source <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$ENV_FILE")
+set +a
+
+RPC="${ALCHEMY_RPC_URL:-}"
+if [ -z "$RPC" ]; then
+  echo "✗ ALCHEMY_RPC_URL is empty."
+  echo "  Get a free Polygon Amoy RPC: https://www.alchemy.com/ → Create app → Polygon → Amoy"
+  echo "  (a public endpoint works too — see docs/keys-and-accounts.md)"
+  exit 1
+fi
+
+KEY="${CHAIN_PRIVATE_KEY:-}"
+if [ -z "$KEY" ]; then
+  echo "✗ CHAIN_PRIVATE_KEY is empty (the gas wallet that pays for the deploy)."
+  exit 1
+fi
+
+DEPLOYER="$(cast wallet address --private-key "$KEY")"
+echo "Deployer : $DEPLOYER"
+echo "RPC      : $RPC"
+
+CHAIN_ID="$(cast chain-id --rpc-url "$RPC" 2>/dev/null || echo '?')"
+echo "Chain id : $CHAIN_ID  (80002 = Amoy)"
+
+# An unreachable endpoint exits non-zero — that is a different problem from an
+# empty wallet, so it gets its own message.
+if ! BALANCE_WEI="$(cast balance "$DEPLOYER" --rpc-url "$RPC" 2>/dev/null)"; then
+  echo ""
+  echo "✗ Could not reach the RPC endpoint: $RPC"
+  echo "  Check the URL (Alchemy endpoints look like"
+  echo "  https://polygon-amoy.g.alchemy.com/v2/<YOUR_KEY>)."
+  exit 1
+fi
+
+BALANCE_POL="$(cast from-wei "$BALANCE_WEI" 2>/dev/null || echo 0)"
+echo "Balance  : $BALANCE_POL POL"
+
+if ! awk -v b="$BALANCE_POL" 'BEGIN { exit !(b + 0 > 0) }'; then
+  echo ""
+  echo "✗ The gas wallet has no Amoy POL. Fund it first (testnet, free):"
+  echo "    https://faucet.polygon.technology/          (Amoy tab)"
+  echo "    https://amoy.thefaucet.io/"
+  echo "    https://faucet.metamask.io/                (Polygon Amoy)"
+  echo "  Address to fund: $DEPLOYER"
+  echo ""
+  exit 1
+fi
+
+if [ "${1:-}" = "--check" ]; then
+  echo "✓ RPC reachable and the gas wallet is funded — ready to deploy."
+  exit 0
+fi
+
+echo ""
+echo "→ Deploying ESGRegistry…"
+cd "$CONTRACTS"
+
+VERIFY_ARGS=()
+if [ -n "${POLYGONSCAN_API_KEY:-}" ]; then
+  VERIFY_ARGS+=(--verify --verifier etherscan --etherscan-api-key "$POLYGONSCAN_API_KEY")
+fi
+
+forge script script/Deploy.s.sol:DeployESGRegistry \
+  --rpc-url "$RPC" \
+  --broadcast \
+  "${VERIFY_ARGS[@]}" \
+  --private-key "$KEY" 2>&1 | tail -25
+
+if [ ! -f "$CONTRACTS/deploy-address.txt" ]; then
+  echo "✗ deployment did not produce deploy-address.txt"
+  exit 1
+fi
+
+ADDRESS="$(cat "$CONTRACTS/deploy-address.txt" | tr -d '[:space:]')"
+echo ""
+echo "✓ ESGRegistry deployed at: $ADDRESS"
+
+# 1. Write CONTRACT_ADDRESS into backend/.env (in place).
+if grep -q '^CONTRACT_ADDRESS=' "$ENV_FILE"; then
+  sed -i.bak "s|^CONTRACT_ADDRESS=.*|CONTRACT_ADDRESS=$ADDRESS|" "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+else
+  printf '\nCONTRACT_ADDRESS=%s\n' "$ADDRESS" >> "$ENV_FILE"
+fi
+
+# 2. Refresh the ABI the backend serves.
+ABI_SRC="$CONTRACTS/out/ESGRegistry.sol/ESGRegistry.json"
+if [ -f "$ABI_SRC" ]; then
+  mkdir -p "$ROOT/backend/app/contracts"
+  PY="$ROOT/.venv/bin/python"
+  [ -x "$PY" ] || PY=python3
+  "$PY" - "$ABI_SRC" "$ROOT/backend/app/contracts/esg_registry_abi.json" <<'PY'
+import json, sys
+src, dst = sys.argv[1], sys.argv[2]
+data = json.load(open(src))
+json.dump(data["abi"], open(dst, "w"), indent=2)
+print(f"✓ ABI refreshed → {dst}")
+PY
+fi
+
+echo ""
+echo "Next:"
+echo "  docker compose up -d backend      # pick up the new env"
+echo "  curl -s localhost:8000/health     # chain_configured should be true"
+echo "  Then approve a report from /audit — the tx hash and contract are recorded."

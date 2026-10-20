@@ -11,6 +11,7 @@ Technical documentation for FYP-ESGEval — the Web2 + AI + Web3 ESG verificatio
 | [auth.md](auth.md) | **Phase 6 — RBAC.** Two identity types (MetaMask wallet · username/password account), the role model, where each role is assigned, the admin bootstrap, endpoint gating, demo admin-login steps and a production-hardening checklist. |
 | [kpi-registry.md](kpi-registry.md) | The 39-KPI E/S/G registry — the single source of truth driving extraction schemas, scoring, the API and the frontend. |
 | [api.md](api.md) | Every backend HTTP endpoint: request/response shapes, error behaviour. |
+| [keys-and-accounts.md](keys-and-accounts.md) | **Setup keys.** Where to get the Alchemy RPC URL, how to fund the gas wallet, how to deploy the contract, and how to rotate the JWT secret. |
 | [development.md](development.md) | Running locally, testing, Docker gotchas, generating sample reports, deployment notes. |
 
 ## Quick facts

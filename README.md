@@ -184,4 +184,8 @@ again. Full model: [`docs/auth.md`](docs/auth.md).
 ```bash
 .venv/bin/python scripts/make_sample_pdf.py  # (re)generate the sample PDF
 .venv/bin/python scripts/make_large_sample_pdf.py  # generate the large RAG stress-test PDF (HELIOS)
+./scripts/deploy_contract.sh  # deploy ESGRegistry to Polygon Amoy + write CONTRACT_ADDRESS
 ```
+
+Setup keys (Alchemy RPC, gas wallet, deploy) are walked through in
+[`docs/keys-and-accounts.md`](docs/keys-and-accounts.md).
