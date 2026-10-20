@@ -112,6 +112,38 @@ than the single-pass budget.
 > Gotcha: the free-tier Groq limit is ~8k tokens/minute; the RAG context and
 > prompt are budgeted under this, and the rare fallback path is paced.
 
+## On-chain verification (Polygon Amoy)
+
+The chain path is live in this environment: `ESGRegistry` is deployed at
+`0x273e78A5f9D8D8e05f1118Df0b5a76B00b8c1358` and a verdict was committed
+end-to-end (tx `0x093dd43c…834cc`, read back from the contract by
+`/history`). To redeploy or verify on a fresh machine:
+
+```bash
+# 1. check the RPC + the gas wallet balance (no deploy)
+./scripts/deploy_contract.sh --check
+
+# 2. deploy (writes CONTRACT_ADDRESS into backend/.env, refreshes the ABI)
+./scripts/deploy_contract.sh
+#    …or wait for the faucet, then deploy automatically:
+./scripts/deploy_contract.sh --watch
+
+# 3. pick up the new env and confirm the backend sees the chain
+docker compose up -d --force-recreate backend
+curl -s localhost:8000/health      # "chain_configured": true
+```
+
+Key details worth knowing before you touch it:
+
+- **Polygon is a PoA chain** — blocks carry a 32-byte checkpoint inside
+  `extraData` (104 bytes total) and web3.py's validation middleware rejects
+  it. The POA formatter is injected in `services/blockchain.py::_web3_client()`.
+- **Amoy enforces a 25 gwei minimum gas tip**; forge defaults to 1 wei, so the
+  deploy script reads the live base fee and sets the fees explicitly.
+- **Foundry 1.x forbids `vm.writeFile`** without an fs permission — the deploy
+  script reads the address from the Solidity script's stdout instead.
+- Credentials and where to get them: [keys-and-accounts.md](keys-and-accounts.md).
+
 ## Code layout
 
 ```

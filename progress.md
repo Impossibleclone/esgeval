@@ -11,7 +11,7 @@
 |---|---|
 | Data ingestion | ~75% — PDF upload ✅ · CSV/telemetry ❌ · structured forms ✅ · third-party API ❌ |
 | AI analysis layer | ~95% — full **39-KPI E/S/G** LLM extraction (single-pass + RAG for large docs) + deterministic benchmark scoring with pillar breakdown |
-| Blockchain layer | ~80% — contract, ABI, commit/read logic built; live commits need keys (see §4) |
+| Blockchain layer | ~95% — `ESGRegistry` **deployed on Polygon Amoy**, approvals commit real transactions and `/history` reads them back from the contract |
 | Frontend dashboards | ~95% — full operations UI: Company (ingestion), Form entry, Auditor, Submissions, Public ledger, **Users & Roles**, **KPI Registry**, **System Status** |
 | Governance & trust | ~95% — oracle-gated MetaMask approvals ✅ · **RBAC (MetaMask login + auditor allowlist + roles) ✅** · DAO (future per whitepaper) |
 
@@ -50,9 +50,9 @@
 |---|---|---|
 | `PINATA_API_KEY` + `PINATA_SECRET_API_KEY` | IPFS pinning (proof-of-existence) | ✅ configured |
 | `GROQ_API_KEY` | AI KPI extraction | ✅ configured |
-| `ALCHEMY_RPC_URL` | Polygon Amoy RPC gateway — required for **real on-chain commits** | ❌ **needed** — get it in [`keys-and-accounts.md`](keys-and-accounts.md) (Alchemy free tier, Amoy network) |
-| `CHAIN_PRIVATE_KEY` | Gas-paying wallet that finalizes oracle verdicts | ✅ generated (dev) — `0x9844D8C9…dcd56`; fund it with testnet POL to deploy |
-| `CONTRACT_ADDRESS` | Deployed `ESGRegistry` address | ❌ **needed** — one command once the RPC + gas are set: `./scripts/deploy_contract.sh` |
+| `ALCHEMY_RPC_URL` | Polygon Amoy RPC gateway — required for **real on-chain commits** | ✅ configured (Alchemy, Amoy network — see [`keys-and-accounts.md`](keys-and-accounts.md)) |
+| `CHAIN_PRIVATE_KEY` | Gas-paying wallet that finalizes oracle verdicts | ✅ configured — testnet wallet `0x9844D8C9…dcd56` (key in `backend/.env` + `~/.esgeval/chain_wallet.json`) |
+| `CONTRACT_ADDRESS` | Deployed `ESGRegistry` address | ✅ **deployed** — `0x273e78A5f9D8D8e05f1118Df0b5a76B00b8c1358` (Polygon Amoy) |
 | `ADMIN_ADDRESSES` | Wallets that bootstrap as `admin` (non-removable; grants supersede the auditor allowlist). Additional admins are granted at runtime in-app (`/roles` → Administrators) | ✅ configured (2 dev wallets) — set to the real oracle authority in production |
 | `JWT_SECRET` | Signs session JWTs (HS256) | ✅ 32 random bytes (was the dev default) — keep it out of git, rotate on a shared deployment |
 | `PASSWORD_AUTH_ENABLED` | Master switch for the username+password path | ✅ enabled — set `false` for a wallet-only deployment |
@@ -88,7 +88,7 @@
 ## 6. Gaps & next steps
 
 1. **Third-party ingestion API** — `POST /api/submit` (JSON/CSV from ERP/HR) + API-key authentication. *(whitepaper §5.1, §6)*
-2. **Real chain enablement** — deploy `ESGRegistry` to Amoy, set the three keys above. *(turns workflow steps 4 & 7 green)*
+2. **Real chain enablement — ✅ done (2026-10-20)** — `ESGRegistry` is deployed on Polygon Amoy (`0x273e78A5…c1358`), all three keys are set, and an on-chain commit was verified end-to-end (tx `0x093dd43c…834cc`, read back from the contract). *Workflow steps 4 & 7 are green.*
 3. **Comparison tooling** — per-company history + peer comparison for investors/regulators. *(Phase 2)*
 4. **CSV upload endpoint** — emissions/energy logs. *(§5.1)*
 5. **Regulator tools & AI explainability** (Phase 3) — which KPI dragged the score, per-KPI benchmark context.
@@ -108,6 +108,6 @@ Real-report test on 2026-10-02: the user's **Infosys FY25 ESG report** (`sample_
 
 S/G follow-up on 2026-10-02: after **pillar-fair retrieval**, **#24** extracted **12 KPIs** non-zero (E 3 · S 6 · **G 3**, up from G 1) in 71s, provisional score **38**, implied final **51**. The report genuinely lacks many E metrics (tech/services company) but carries the S/G data — a probe confirmed training hours, CSR/charitable donations, health coverage, governance policies, whistleblower policy, data privacy, risk management are all discussed in the text; the single-call 22k-char window (8k/TPM free-tier cap) is the remaining recall ceiling, not the report contents.
 
-**Current runtime state (re-verified 2026-10-20, stack restarted after ~2 weeks idle):** **21 reports — 20 `AWAITING_AUDIT`, 1 `VERIFIED`** (INFY24 rows #22/#23/#24 unchanged, newest) · **2 auditors** · **2 bootstrap admins, 0 runtime admins** · **0 accounts** (the `users` table exists; e2e probe accounts were removed) · pipeline healthy (`/health` ok, IPFS + Groq configured, embeddings warm).
+**Current runtime state (re-verified 2026-10-20, after the on-chain go-live):** **22 reports — 20 `AWAITING_AUDIT`, 2 `VERIFIED`** (the second verified row is **#27 `CHAINCHK`**, the first verdict committed to Polygon Amoy — tx `0x093dd43c…834cc`; INFY24 rows #22–#24 are the newest Infosys test set) · **2 auditors** · **2 bootstrap admins, 0 runtime admins** · **1 account** (the `users` table) · pipeline healthy (`/health` ok, **chain_configured: true**, IPFS + Groq configured, embeddings warm).
 
 RBAC demo state: `ADMIN_ADDRESSES` (in `backend/.env`) now carries **two bootstrap dev wallets** — the original `0xe37…c961` (its key file was lost to a system `/tmp` cleanup on 2026-10-20; harmless unless it was imported into MetaMask) plus a **fresh 2026-10-20 wallet** whose key is stored at `~/.esgeval/dev_admin_key.txt` (mode 600, outside the repo *and* outside `/tmp`). Verified live after the restore: nonce → sign → verify mints `role=admin`, `/system/status` → 200 (`/tmp/opencode/admin_login_check.py`). The `auth_nonces`, `auditors` and `admins` tables exist via self-healing migration. The allowlist still holds the seeded **Demo Auditor** (`0x9013…c5c6`) and the user's own wallet — but the Demo Auditor's *key* was lost to the same cleanup, so either approve live from the user's MetaMask (already auditor) or add a fresh auditor with a known key from **Users & Roles → Add auditor** using an admin session. Manage roles in-app (`/roles`) or via `GET/POST/DELETE /auditors` + `/admins`; role changes apply after sign-out/sign-in (role is baked into the JWT). Historical live e2e runs (auth **18/18**, admin all-checks) created temporary `AUTHTEST` reports (#20, #21) and throwaway auditors/admins during verification; those artifacts were deleted afterwards, and the one-off scripts themselves lived in `/tmp/opencode` (since cleaned — their check results remain recorded in §5).

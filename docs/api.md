@@ -24,7 +24,7 @@ Current capability flags.
 {
   "status": "ok",
   "db": "connected",
-  "chain_configured": false,
+  "chain_configured": true,
   "pinata_configured": true,
   "groq_configured": true
 }

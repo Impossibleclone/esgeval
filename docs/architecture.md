@@ -74,8 +74,13 @@ wallet-bound, role-scoped session.
 - The verified payload (company, score, IPFS CID, auditor, signature) is committed
   to `ESGRegistry.sol` on **Polygon Amoy testnet** via an Alchemy RPC node
   (`backend/app/services/blockchain.py`, `contracts/src/ESGRegistry.sol`).
+- **Live**: deployed at `0x273e78A5f9D8D8e05f1118Df0b5a76B00b8c1358`, with an
+  on-chain commit verified end-to-end (tx `0x093dd43c…834cc`).
 - Needs `ALCHEMY_RPC_URL`, `CHAIN_PRIVATE_KEY`, `CONTRACT_ADDRESS` in
   `backend/.env`; without them the API degrades gracefully (`onchain: false`).
+- Polygon is a **PoA chain**: its blocks carry a checkpoint inside `extraData`,
+  so the POA formatter is injected into the web3 middleware stack
+  (`_web3_client()`) — without it web3.py rejects every block.
 
 ## Stage 5 — Public retrieval
 

@@ -47,21 +47,29 @@ inside the container (anonymous volume) so it works even without a host `npm ins
 
 ## Configuration
 
-Copy `backend/.env.example` to `backend/.env` and fill in the keys:
+Copy `backend/.env.example` to `backend/.env` and fill in the keys. Every
+value, where it comes from, and the exact setup steps live in
+**[`docs/keys-and-accounts.md`](docs/keys-and-accounts.md)**.
 
-| Variable | Needed for |
-| --- | --- |
-| `PINATA_API_KEY` / `PINATA_SECRET_API_KEY` | Phase 1 — pinning PDFs to IPFS |
-| `GROQ_API_KEY` | Phase 2 — KPI extraction (default model `openai/gpt-oss-120b`) |
-| `ALCHEMY_RPC_URL` | Phase 4/5 — Polygon Amoy RPC |
-| `CONTRACT_ADDRESS` | Phase 4/5 — deployed `ESGRegistry` address |
-| `CHAIN_PRIVATE_KEY` | Phase 4 — gas payer for on-chain commits |
-| `ADMIN_ADDRESSES` | Phase 6 — comma-separated wallets that bootstrap as `admin` |
-| `JWT_SECRET` | Phase 6 — signs session JWTs (**change** outside dev) |
+| Variable | Needed for | Status in this repo |
+| --- | --- | --- |
+| `PINATA_API_KEY` / `PINATA_SECRET_API_KEY` | Phase 1 — pinning PDFs to IPFS | ✅ configured |
+| `GROQ_API_KEY` | Phase 2 — KPI extraction (default model `openai/gpt-oss-120b`) | ✅ configured |
+| `ALCHEMY_RPC_URL` | Phase 4/5 — Polygon Amoy RPC | ✅ configured (Alchemy, Amoy network) |
+| `CONTRACT_ADDRESS` | Phase 4/5 — deployed `ESGRegistry` address | ✅ **deployed**: `0x273e78A5f9D8D8e05f1118Df0b5a76B00b8c1358` |
+| `CHAIN_PRIVATE_KEY` | Phase 4 — gas payer for on-chain commits | ✅ configured (testnet wallet) |
+| `ADMIN_ADDRESSES` | Phase 6 — comma-separated wallets that bootstrap as `admin` | ✅ configured |
+| `JWT_SECRET` | Phase 6 — signs session JWTs (**change** outside dev) | ✅ 32 random bytes |
+| `PASSWORD_AUTH_ENABLED` · `REGISTRATION_ENABLED` | Phase 6 — username/password login and self sign-up | ✅ enabled (set `REGISTRATION_ENABLED=false` for a closed deployment) |
+| `PASSWORD_MIN_LENGTH` · `LOGIN_MAX_ATTEMPTS` · `LOGIN_LOCKOUT_MINUTES` | Phase 6 — password policy and brute-force lockout | ✅ 10 · 5 · 15 |
+| `MAX_UPLOAD_MB` | Upload limit (enforced with a 413) | ✅ 50 |
+| `TRUSTED_ORIGINS` | Browser origins allowed to call the API | `*` in dev — pin it when you serve over HTTPS |
 
-Without the Web3 keys the prototype still runs end-to-end; the audit approval
-verifies the signature and marks the report VERIFIED in the database
-(`onchain: false`), and `/history` falls back to the database.
+The chain path is **live**: verdicts are committed to `ESGRegistry` on Polygon
+Amoy and read back from the contract by `/history`. If the three Web3 values
+are missing the prototype still runs end-to-end — the approval verifies the
+signature and marks the report VERIFIED in the database (`onchain: false`),
+and `/history` falls back to the database.
 
 See `docs/auth.md` for the full RBAC model and `docs/` for the rest.
 
