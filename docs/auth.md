@@ -80,11 +80,18 @@ identity is the person in the allowlist.
 The dev environment boots one bootstrap admin from `ADMIN_ADDRESSES`.
 Two ways to get an admin session in the UI:
 
-1. **Use the bootstrap admin wallet.** Import the dev admin private key into
+1. **Use a bootstrap admin wallet.** Import the dev admin private key into
    MetaMask (Add account/Import account), make it the **currently selected**
    account, then sign in — the Overview shows the `ADMIN` badge and the full
-   governance nav. The key is saved outside the repo at
-   `/tmp/opencode/test_admin_key.txt` (dev only — never ship it).
+   governance nav. The current dev key is stored **outside the repo and
+   outside `/tmp`** (so it survives temp cleanups) at
+   `~/.esgeval/dev_admin_key.txt` (mode 600 — dev only, never ship it).
+
+   `ADMIN_ADDRESSES` in `backend/.env` holds the bootstrap wallets
+   (comma-separated). If a key is ever lost, generate a fresh wallet,
+   **append** its address to that list, and recreate the backend
+   (`docker compose up -d --force-recreate backend` — env-file changes need a
+   recreate; a plain `restart` keeps the old env).
 2. **Grant your own wallet.** Sign in with the bootstrap admin once, then
    **Users & Roles → Administrators → Grant admin** and paste your wallet
    address. `POST /admins` does the same thing via API. Switch MetaMask back
