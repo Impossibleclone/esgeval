@@ -71,7 +71,7 @@ echo "Chain id : $CHAIN_ID  (80002 = Amoy)"
 
 # An unreachable endpoint exits non-zero — that is a different problem from an
 # empty wallet, so it gets its own message.
-if ! BALANCE_WEI="$(cast balance "$DEPLOYER" --rpc-url "$RPC" 2>/dev/null)"; then
+rpc_error() {
   echo ""
   echo "✗ Could not reach the RPC endpoint: $RPC"
   echo ""
@@ -87,12 +87,9 @@ if ! BALANCE_WEI="$(cast balance "$DEPLOYER" --rpc-url "$RPC" 2>/dev/null)"; the
   echo "      -d '{\"jsonrpc\":\"2.0\",\"method\":\"eth_chainId\",\"params\":[],\"id\":1}' '$RPC'"
   echo "    → expect \"result\":\"0x13882\" (80002 = Amoy)"
   exit 1
-fi
+}
 
-BALANCE_POL="$(cast from-wei "$BALANCE_WEI" 2>/dev/null || echo 0)"
-echo "Balance  : $BALANCE_POL POL"
-
-if ! awk -v b="$BALANCE_POL" 'BEGIN { exit !(b + 0 > 0) }'; then
+funding_hint() {
   echo ""
   echo "✗ The gas wallet has no Amoy POL. Fund it first (testnet, free):"
   echo "    https://faucet.polygon.technology/          (Amoy tab)"
@@ -100,6 +97,40 @@ if ! awk -v b="$BALANCE_POL" 'BEGIN { exit !(b + 0 > 0) }'; then
   echo "    https://faucet.metamask.io/                (Polygon Amoy)"
   echo "  Address to fund: $DEPLOYER"
   echo ""
+}
+
+get_balance() {
+  BALANCE_WEI="$(cast balance "$DEPLOYER" --rpc-url "$RPC" 2>/dev/null)" || rpc_error
+  BALANCE_POL="$(cast from-wei "$BALANCE_WEI" 2>/dev/null || echo 0)"
+  echo "Balance  : $BALANCE_POL POL"
+}
+
+get_balance
+
+# --watch: poll until the faucet lands, then deploy without another command.
+if [ "${1:-}" = "--watch" ]; then
+  if ! awk -v b="$BALANCE_POL" 'BEGIN { exit !(b + 0 > 0) }'; then
+    funding_hint
+    echo "  Watching for funding (checking every 15s, up to 30 min)…"
+    for _ in $(seq 1 120); do
+      sleep 15
+      if BALANCE_WEI="$(cast balance "$DEPLOYER" --rpc-url "$RPC" 2>/dev/null)"; then
+        BALANCE_POL="$(cast from-wei "$BALANCE_WEI" 2>/dev/null || echo 0)"
+        if awk -v b="$BALANCE_POL" 'BEGIN { exit !(b + 0 > 0) }'; then
+          echo "✓ Funded — deploying."
+          break
+        fi
+      fi
+    done
+    if ! awk -v b="$BALANCE_POL" 'BEGIN { exit !(b + 0 > 0) }'; then
+      echo "✗ Still unfunded after 30 minutes — giving up."
+      exit 1
+    fi
+  fi
+fi
+
+if ! awk -v b="$BALANCE_POL" 'BEGIN { exit !(b + 0 > 0) }'; then
+  funding_hint
   exit 1
 fi
 

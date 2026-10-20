@@ -100,8 +100,14 @@ balance and receive the faucet POL without a captcha round-trip.
 Once the RPC works and the wallet is funded:
 
 ```bash
-./scripts/deploy_contract.sh
+./scripts/deploy_contract.sh            # deploy + write CONTRACT_ADDRESS
+./scripts/deploy_contract.sh --watch    # wait for the faucet, then deploy
+./scripts/deploy_contract.sh --check    # only check RPC + gas balance
 ```
+
+`--watch` polls the balance every 15s for up to 30 minutes and deploys
+automatically the moment the faucet lands — so you can start it, tap the
+faucet, and walk away.
 
 The script:
 
