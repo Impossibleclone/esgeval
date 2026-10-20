@@ -98,7 +98,27 @@
 
 ## 7. Demo data (current runtime DB)
 
-Reports in the audit queue: NOVA (#1, 61), SMPL (#2), MYCOMPANY (#3), RCHK2 (#4), FYP (#5), EVERGREEN (#6, form), NOVA39 (#7, full E/S/G sample PDF, 67), FYP39 (#8, 39-KPI form demo, 43). At least one report has completed the approved/verified flow via MetaMask. Legacy rows (#1–6) still display via the frontend's legacy key aliases.
+**Curated demo set (2026-10-20, for the client video):** three rows that tell
+the whole story, nothing else in the queue.
+
+| # | Company | State | Why it is there |
+|---|---|---|---|
+| **#15** | NOVA | `AWAITING_AUDIT` · single_pass · score 67 | the report to **approve live on camera** (its CID is deliberately *not* logged on-chain — the contract rejects a CID twice) |
+| **#24** | INFY24 | `AWAITING_AUDIT` · **rag** · score 38 | the **real 77-page Infosys report** (12 KPIs, pillar-fair retrieval) — the "we handle real annual reports" evidence |
+| **#28** | HELIOS | **`VERIFIED` on-chain** · rag · score 68 | the **proof record** — tx `0x62a08869…b6a9b` on Polygon Amoy, readable from the contract via `/history/HELIOS` |
+
+Auditor allowlist: one live wallet (`0x98d8…b7e`, "Lead auditor (demo)"); the
+retired demo-auditor row was removed (its key was lost in a `/tmp` cleanup, so
+it could never have approved). One password account (`impossibleclone`,
+participant). Zero runtime admins (two bootstrap admins via `ADMIN_ADDRESSES`).
+
+Earlier rows (NOVA #1, SMPL, MYCOMPANY, RCHK2, FYP, EVERGREEN, NOVA39, FYP39,
+WMK, the INFOSYS/INFY tuning rows, the old INFY24 #22/#23) were pruned from the
+runtime DB on 2026-10-20 to leave a clean demo dataset — their content is
+described in the dated milestones below and remains in the git history.
+
+Historical rows from the earlier phases (kept here for the record, no longer in
+the runtime DB):
 
 RAG-path smoke rows from 2026-09-30: NOVA #17 (single-pass, 67, 36/39 KPIs), HELIOS #19 (RAG with coverage guarantee, 68, **39/39 KPIs exact**). Superseded row #18 was removed.
 
@@ -108,6 +128,6 @@ Real-report test on 2026-10-02: the user's **Infosys FY25 ESG report** (`sample_
 
 S/G follow-up on 2026-10-02: after **pillar-fair retrieval**, **#24** extracted **12 KPIs** non-zero (E 3 · S 6 · **G 3**, up from G 1) in 71s, provisional score **38**, implied final **51**. The report genuinely lacks many E metrics (tech/services company) but carries the S/G data — a probe confirmed training hours, CSR/charitable donations, health coverage, governance policies, whistleblower policy, data privacy, risk management are all discussed in the text; the single-call 22k-char window (8k/TPM free-tier cap) is the remaining recall ceiling, not the report contents.
 
-**Current runtime state (re-verified 2026-10-20, after the on-chain go-live):** **22 reports — 20 `AWAITING_AUDIT`, 2 `VERIFIED`** (the second verified row is **#27 `CHAINCHK`**, the first verdict committed to Polygon Amoy — tx `0x093dd43c…834cc`; INFY24 rows #22–#24 are the newest Infosys test set) · **2 auditors** · **2 bootstrap admins, 0 runtime admins** · **1 account** (the `users` table) · pipeline healthy (`/health` ok, **chain_configured: true**, IPFS + Groq configured, embeddings warm).
+**Current runtime state (re-verified 2026-10-20, after the demo-data cleanup):** **3 reports — 2 `AWAITING_AUDIT` (NOVA #15, INFY24 #24), 1 `VERIFIED` (HELIOS #28, on-chain tx `0x62a08869…b6a9b`)** · **1 auditor** (0x98d8…b7e) · **2 bootstrap admins, 0 runtime admins** · **1 account** · pipeline healthy (`/health` ok, **chain_configured: true**, IPFS + Groq configured, embeddings warm).
 
 RBAC demo state: `ADMIN_ADDRESSES` (in `backend/.env`) now carries **two bootstrap dev wallets** — the original `0xe37…c961` (its key file was lost to a system `/tmp` cleanup on 2026-10-20; harmless unless it was imported into MetaMask) plus a **fresh 2026-10-20 wallet** whose key is stored at `~/.esgeval/dev_admin_key.txt` (mode 600, outside the repo *and* outside `/tmp`). Verified live after the restore: nonce → sign → verify mints `role=admin`, `/system/status` → 200 (`/tmp/opencode/admin_login_check.py`). The `auth_nonces`, `auditors` and `admins` tables exist via self-healing migration. The allowlist still holds the seeded **Demo Auditor** (`0x9013…c5c6`) and the user's own wallet — but the Demo Auditor's *key* was lost to the same cleanup, so either approve live from the user's MetaMask (already auditor) or add a fresh auditor with a known key from **Users & Roles → Add auditor** using an admin session. Manage roles in-app (`/roles`) or via `GET/POST/DELETE /auditors` + `/admins`; role changes apply after sign-out/sign-in (role is baked into the JWT). Historical live e2e runs (auth **18/18**, admin all-checks) created temporary `AUTHTEST` reports (#20, #21) and throwaway auditors/admins during verification; those artifacts were deleted afterwards, and the one-off scripts themselves lived in `/tmp/opencode` (since cleaned — their check results remain recorded in §5).
