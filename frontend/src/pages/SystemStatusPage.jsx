@@ -86,8 +86,8 @@ export default function SystemStatusPage() {
         title="System Status"
         description={
           isAdmin
-            ? 'Operational picture of the whole stack — integrations, benchmark file, auth hardening and live counts.'
-            : 'Integration status for the live stack. Sign in as an admin for the full operational picture.'
+            ? 'Live integrations, configuration and counts.'
+            : 'Integration status for the live stack.'
         }
         actions={
           <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-500">

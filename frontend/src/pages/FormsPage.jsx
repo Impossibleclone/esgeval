@@ -85,7 +85,7 @@ export default function FormsPage() {
       <PageHeader
         icon={ClipboardCheck}
         title="Structured Entry"
-        description="Submit all 39 ESG KPIs directly through a form — pinned to IPFS, scored by the same E/S/G engine, and audited like any report."
+        description="Submit all 39 ESG KPIs — pinned to IPFS, scored and audited like any report."
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">

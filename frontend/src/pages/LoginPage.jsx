@@ -122,9 +122,8 @@ export default function LoginPage() {
           {method === 'wallet' ? (
             <>
               <p className="mt-4 text-sm leading-relaxed text-slate-500">
-                Sign a one-time challenge with MetaMask to prove your wallet — no password.
-                Your role (Admin · Auditor · Company participant) is applied automatically and
-                enforced server-side on every request.
+                Sign a one-time challenge with MetaMask. Your role is applied
+                automatically.
               </p>
 
               <button
@@ -143,16 +142,14 @@ export default function LoginPage() {
               )}
 
               <p className="mt-4 rounded-xl bg-indigo-50/70 px-3 py-2.5 text-[11px] leading-relaxed text-indigo-700">
-                <span className="font-semibold">Use MetaMask if you approve verdicts.</span>{' '}
-                Auditors and admins sign the score with their wallet — that signature is
-                what the blockchain attests to. A username account can never approve.
+                <span className="font-semibold">Auditors and admins approve with their wallet</span> —
+                that signature is what the blockchain attests to. Username accounts can't approve.
               </p>
             </>
           ) : mode === 'login' ? (
             <>
               <p className="mt-4 text-sm leading-relaxed text-slate-500">
-                Sign in with your account to upload reports, submit KPI forms and track
-                the audit queue. Your role is applied automatically.
+                Sign in to upload reports, submit KPI forms and track the audit queue.
               </p>
 
               <form onSubmit={handlePasswordLogin} className="mt-5 space-y-3">
@@ -197,8 +194,8 @@ export default function LoginPage() {
           ) : (
             <>
               <p className="mt-4 text-sm leading-relaxed text-slate-500">
-                Create a participant account to submit reports and forms. An
-                administrator can promote you to admin from <span className="font-semibold">Users &amp; Roles</span>.
+                Create an account to submit reports and forms. An admin can promote
+                you later from <span className="font-semibold">Users &amp; Roles</span>.
               </p>
 
               <form onSubmit={handleRegister} className="mt-5 space-y-3">
@@ -263,19 +260,19 @@ export default function LoginPage() {
               icon={ShieldCheck}
               cls="bg-violet-50 text-violet-600"
               title="Admin"
-              desc="Manages accounts, roles, the auditor allowlist and system status"
+              desc="Accounts, roles and allowlists"
             />
             <RoleRow
               icon={UserCheck}
               cls="bg-indigo-50 text-indigo-600"
               title="Auditor"
-              desc="Allowlisted wallets review and approve reports (wallet sign-in only)"
+              desc="Approves verdicts (wallet sign-in)"
             />
             <RoleRow
               icon={Building2}
               cls="bg-emerald-50 text-emerald-600"
-              title="Company / Participant"
-              desc="Uploads sustainability reports and submits structured KPIs"
+              title="Participant"
+              desc="Uploads reports and submits KPIs"
             />
           </div>
         </div>
@@ -283,10 +280,8 @@ export default function LoginPage() {
         <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
           <Shuffle className="h-3 w-3" />
           Your wallet only signs messages — the app never holds your private key.
-        </p>
-        <p className="mt-1.5 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
-          <Lock className="h-3 w-3" />
-          Roles are enforced by the backend, not the UI.
+          <Lock className="ml-2 h-3 w-3" />
+          Roles are enforced by the backend.
         </p>
       </div>
     </div>

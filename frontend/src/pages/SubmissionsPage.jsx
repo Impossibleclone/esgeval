@@ -38,7 +38,8 @@ export default function SubmissionsPage() {
   const [filter, setFilter] = useState('ALL');
   const [openId, setOpenId] = useState(null);
 
-  const mine = !user.isAuditor && !user.isAdmin;
+  // A session can be cleared while the page is mounted — never assume a user.
+  const mine = !(user?.isAuditor || user?.isAdmin);
 
   // Pure fetch (no state changes) so effects can call it without setting
   // state synchronously.
@@ -75,8 +76,8 @@ export default function SubmissionsPage() {
         title="Submissions"
         description={
           mine
-            ? 'Every report and form your wallet has submitted — status, score and on-chain provenance.'
-            : 'Every report in the pipeline, newest first — extraction mode, score, verdict and on-chain provenance.'
+            ? 'Everything you have submitted — status, score and provenance.'
+            : 'The whole pipeline, newest first — extraction, score, verdict, provenance.'
         }
       />
 

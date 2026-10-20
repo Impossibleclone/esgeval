@@ -43,21 +43,21 @@ export default function HomePage() {
       <PageHeader
         icon={LayoutDashboard}
         title={`Welcome, ${roleName}`}
-        description="Your workspace is scoped to your role — submissions for everyone, approvals for allowlisted auditors, allowlist management for admins."
+        description="Your workspace, scoped to your role."
         actions={
           <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-bold tracking-wide ${roleMeta?.cls || 'bg-slate-100 text-slate-600'}`}>
             {roleName.toUpperCase()}
             <span className="font-mono text-slate-400">
-              {user.wallet ? <ShortAddress address={user.wallet} /> : user.username}
+              {user?.wallet ? <ShortAddress address={user.wallet} /> : user?.username}
             </span>
           </span>
         }
       />
 
       {/* Stats, role-aware */}
-      {(user.isAuditor || user.isAdmin) && (
+      {(user?.isAuditor || user?.isAdmin) && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          {user.isAuditor && (
+          {user?.isAuditor && (
             <Link to="/audit" className="transition-opacity hover:opacity-90">
               <StatCard
                 icon={ShieldCheck}
@@ -68,7 +68,7 @@ export default function HomePage() {
               />
             </Link>
           )}
-          {user.isAdmin && (
+          {user?.isAdmin && (
             <Link to="/roles" className="transition-opacity hover:opacity-90">
               <StatCard
                 icon={UserCheck}
@@ -83,7 +83,7 @@ export default function HomePage() {
             icon={CheckCircle2}
             label="Your role"
             value={roleName}
-            sub={user.isAdmin ? 'Full governance access' : user.isAuditor ? 'Approve + submit' : 'Submit only'}
+            sub={user?.isAdmin ? 'Full governance access' : user?.isAuditor ? 'Approve + submit' : 'Submit only'}
             iconClass="bg-emerald-50 text-emerald-600"
           />
         </div>
@@ -143,7 +143,7 @@ export default function HomePage() {
           </p>
         </Link>
 
-        {user.isAuditor && (
+        {user?.isAuditor && (
           <Link
             to="/audit"
             className="group rounded-2xl border border-slate-200 bg-white p-5 transition-shadow hover:shadow-md"
@@ -163,7 +163,7 @@ export default function HomePage() {
           </Link>
         )}
 
-        {user.isAdmin && (
+        {user?.isAdmin && (
           <Link
             to="/roles"
             className="group rounded-2xl border border-slate-200 bg-white p-5 transition-shadow hover:shadow-md"
@@ -182,7 +182,7 @@ export default function HomePage() {
           </Link>
         )}
 
-        {user.isAdmin && (
+        {user?.isAdmin && (
           <Link
             to="/status"
             className="group rounded-2xl border border-slate-200 bg-white p-5 transition-shadow hover:shadow-md"

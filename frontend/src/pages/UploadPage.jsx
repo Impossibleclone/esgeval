@@ -10,6 +10,7 @@ import { kpiGroups, kpiMeta, iconCls, PILLAR_META } from '../data/kpis';
 import { api } from '../lib/auth';
 import { toUserMessage } from '../lib/errors';
 import { useAuth } from '../context/authContext';
+import { MAX_UPLOAD_MB } from '../lib/limits';
 
 const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs';
 
@@ -52,6 +53,15 @@ export default function UploadPage() {
       setStatus('error');
       return;
     }
+    // Same limit the server enforces (MAX_UPLOAD_MB) — caught here first so
+    // the user is not left waiting for a 50 MB upload to fail.
+    if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+      setErrorMsg(
+        `That file is ${(file.size / 1024 / 1024).toFixed(1)} MB — the limit is ${MAX_UPLOAD_MB} MB.`,
+      );
+      setStatus('error');
+      return;
+    }
 
     const formData = new FormData();
     formData.append('file', file);
@@ -89,7 +99,7 @@ export default function UploadPage() {
       <PageHeader
         icon={FileUp}
         title="Report Ingestion"
-        description="Upload a corporate sustainability PDF — pin it to IPFS and extract the full 39-KPI ESG profile with AI."
+        description="Upload a sustainability PDF — pinned to IPFS, 39 KPIs extracted with AI."
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
@@ -162,7 +172,7 @@ export default function UploadPage() {
                       <p className="text-sm text-slate-600">
                         <span className="font-semibold text-emerald-600">Click to upload</span> or drag & drop
                       </p>
-                      <p className="mt-1 text-xs text-slate-400">PDF up to 10 MB</p>
+                      <p className="mt-1 text-xs text-slate-400">PDF up to {MAX_UPLOAD_MB} MB</p>
                     </>
                   )}
                 </div>

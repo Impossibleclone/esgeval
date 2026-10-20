@@ -82,6 +82,18 @@ async def upload_report(
 ):
     file_bytes = await file.read()
 
+    # 0. Size guard — enforced server-side so the limit is real, not a label.
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    if len(file_bytes) > max_bytes:
+        size_mb = round(len(file_bytes) / (1024 * 1024), 1)
+        raise HTTPException(
+            status_code=413,
+            detail=(
+                f"That report is {size_mb} MB — the limit is {settings.max_upload_mb} MB. "
+                "Split it or compress it and try again."
+            ),
+        )
+
     # 1. Pin to IPFS (immutable original)
     cid = pin_to_pinata(file_bytes, file.filename)
 

@@ -18,6 +18,7 @@ const navSections = [
       { to: '/', icon: LayoutDashboard, label: 'Overview', roles: null },
       { to: '/upload', icon: UploadCloud, label: 'Report Ingestion', roles: null },
       { to: '/forms', icon: ClipboardCheck, label: 'Structured Entry', roles: null },
+      { to: '/submissions', icon: FileText, label: 'Submissions', roles: null },
     ],
   },
   {
@@ -25,7 +26,6 @@ const navSections = [
     items: [
       { to: '/audit', icon: ShieldCheck, label: 'Audit Dashboard', roles: ['auditor'] },
       { to: '/roles', icon: UserCheck, label: 'Users & Roles', roles: ['auditor'] },
-      { to: '/submissions', icon: FileText, label: 'Submissions', roles: null },
     ],
   },
   {

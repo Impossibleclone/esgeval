@@ -13,6 +13,7 @@ human can read:
 |---|---|
 | Validation error (422) | `{"detail": "count: Input should be a valid integer"}` — one readable sentence, not FastAPI's object list |
 | Unhandled server error (500) | `{"detail": "Internal server error. The failure was logged server-side."}` — the traceback is logged, never returned |
+| Report too large (413) | `{"detail": "That report is 51.0 MB — the limit is 50 MB. Split it or compress it and try again."}` — enforced by `MAX_UPLOAD_MB` (default 50) |
 | Upstream provider failure (502) | a clean, actionable message (e.g. "Chain commit failed. Check the Alchemy RPC URL…"); the provider's own body, and any URL (which carries the API key), is redacted before it is logged or returned |
 
 ### `GET /health`

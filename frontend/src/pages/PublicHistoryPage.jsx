@@ -45,7 +45,7 @@ export default function PublicHistoryPage() {
       <PageHeader
         icon={Globe}
         title="Public Ledger"
-        description="Query auditor-verified ESG records. Scores are immutable once committed to the blockchain."
+        description="Auditor-verified records. Scores are immutable once committed."
       />
 
       {/* Search */}

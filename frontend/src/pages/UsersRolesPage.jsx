@@ -132,7 +132,7 @@ export default function UsersRolesPage() {
       <PageHeader
         icon={UserCheck}
         title="Users & Roles"
-        description="RBAC governs every action server-side — the UI only mirrors those rules. Auditors finalize verdicts; admins manage both lists."
+        description="Roles are enforced server-side. Auditors finalize verdicts; admins manage access."
         actions={
           <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-500">
             <Lock className="h-3 w-3" /> Server-enforced
@@ -387,53 +387,44 @@ function RoleExplainer() {
   return (
     <div className="card mb-6 p-6">
       <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-slate-400">
-        <Info className="h-3.5 w-3.5" /> How roles work here
+        <Info className="h-3.5 w-3.5" /> How roles work
       </p>
       <div className="mt-4 grid gap-5 lg:grid-cols-3">
         <div>
           <p className="text-xs font-bold text-slate-800">1 · Who are you?</p>
-          <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
-            Every person signs in as one of two <span className="font-semibold text-slate-700">identity types</span>:
-          </p>
           <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-500">
             <li className="flex gap-1.5">
               <Wallet className="mt-0.5 h-3 w-3 shrink-0 text-indigo-500" />
-              <span><span className="font-semibold text-slate-700">Wallet</span> — MetaMask. Proves identity by signature, so it can sign a verdict.</span>
+              <span><span className="font-semibold text-slate-700">Wallet</span> — MetaMask. Signs, so it can approve.</span>
             </li>
             <li className="flex gap-1.5">
               <UserRound className="mt-0.5 h-3 w-3 shrink-0 text-emerald-500" />
-              <span><span className="font-semibold text-slate-700">Account</span> — username + password. Cannot sign, so it can never approve.</span>
+              <span><span className="font-semibold text-slate-700">Account</span> — username + password. Never approves.</span>
             </li>
           </ul>
         </div>
         <div>
           <p className="text-xs font-bold text-slate-800">2 · What can you do?</p>
-          <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
-            Each identity carries one <span className="font-semibold text-slate-700">role</span> (admin &gt; auditor &gt; participant):
-          </p>
           <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-500">
-            <li><span className="font-semibold text-violet-700">Admin</span> — manage accounts, roles, allowlists, system status.</li>
-            <li><span className="font-semibold text-indigo-700">Auditor</span> — review and approve verdicts (wallet only).</li>
-            <li><span className="font-semibold text-slate-700">Participant</span> — upload reports, submit forms, track your own submissions.</li>
+            <li><span className="font-semibold text-violet-700">Admin</span> — accounts, roles, allowlists.</li>
+            <li><span className="font-semibold text-indigo-700">Auditor</span> — approves verdicts.</li>
+            <li><span className="font-semibold text-slate-700">Participant</span> — uploads, submits, tracks.</li>
           </ul>
         </div>
         <div>
           <p className="text-xs font-bold text-slate-800">3 · Where do I assign it?</p>
           <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-500">
-            <li><span className="font-semibold text-slate-700">Auditor allowlist</span> tab → add a wallet that may approve.</li>
-            <li><span className="font-semibold text-slate-700">Administrators</span> tab → grant admin to a wallet.</li>
-            <li><span className="font-semibold text-slate-700">Accounts</span> tab → create username users, set their role, reset passwords, deactivate access.</li>
+            <li><span className="font-semibold text-slate-700">Auditor allowlist</span> — wallets that approve.</li>
+            <li><span className="font-semibold text-slate-700">Administrators</span> — wallets with full access.</li>
+            <li><span className="font-semibold text-slate-700">Accounts</span> — username users, roles, passwords.</li>
             <li className="rounded-lg bg-amber-50 px-2 py-1.5 text-amber-700">
-              <span className="font-semibold">Bootstrap admins</span> — the first admin wallet(s) come from{' '}
-              <code className="font-mono text-[10px]">ADMIN_ADDRESSES</code> in the environment. They are always
-              admin and cannot be deleted here, so you can never lock yourself out.
+              <span className="font-semibold">Bootstrap admins</span> — from{' '}
+              <code className="font-mono text-[10px]">ADMIN_ADDRESSES</code>; always admin, never removable.
             </li>
           </ul>
         </div>
       </div>
-      <p className="mt-4 text-[11px] text-slate-400">
-        Roles are baked into the session at sign-in — after a change, sign out and sign back in.
-      </p>
+      <p className="mt-4 text-[11px] text-slate-400">Role changes apply at the next sign-in.</p>
     </div>
   );
 }

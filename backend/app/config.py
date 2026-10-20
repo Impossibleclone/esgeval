@@ -87,6 +87,11 @@ class Settings:
         # --- Benchmark workbook (esg.xlsx copy, read by the scoring engine) ---
         self.benchmark_xlsx: str = os.getenv("BENCHMARK_XLSX", "/app/esg_benchmarks.xlsx")
 
+        # --- Upload limits ---
+        # Maximum accepted report size in megabytes (enforced server-side;
+        # the frontend mirrors the same number for an early, friendly error).
+        self.max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "50"))
+
         # --- Phase 4/5: Web3 / Polygon Amoy ---
         self.alchemy_rpc_url: str = os.getenv("ALCHEMY_RPC_URL", "")
         self.contract_address: str = os.getenv("CONTRACT_ADDRESS", "")

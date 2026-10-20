@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ShieldCheck, FileSearch, ExternalLink, Loader2, CheckCircle2, ChevronDown,
   ChevronUp, TrendingUp, RefreshCw, Gauge, AlertTriangle, AlertCircle, Inbox, Lock, ShieldAlert, Wallet,
@@ -342,7 +342,7 @@ export default function AuditPage() {
       <PageHeader
         icon={ShieldCheck}
         title="Audit Dashboard"
-        description="Review AI-extracted scores, sign with MetaMask, and commit the verdict to Polygon Amoy."
+        description="Review scores, sign with MetaMask, commit the verdict on-chain."
         actions={
           <button onClick={refresh} className="btn-secondary">
             <RefreshCw className="h-4 w-4" /> Refresh
