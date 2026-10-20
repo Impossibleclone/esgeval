@@ -366,7 +366,7 @@ export default function AuditPage() {
           <div>
             <p className="text-sm font-semibold text-slate-900">Allowlisted auditor: <ShortAddress address={user.wallet} className="text-emerald-700" /></p>
             <p className="text-xs text-slate-500">
-              Approvals are signed by this wallet and anchored by its EIP-191 signature + role-scoped session.
+              Approvals are signed by this wallet.
             </p>
           </div>
         </div>

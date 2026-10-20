@@ -279,12 +279,16 @@ def list_users(db: Session) -> list[UserAccount]:
     return db.query(UserAccount).order_by(UserAccount.created_at.asc()).all()
 
 
-def public_view(row: UserAccount) -> dict:
-    """Serialise an account for the API — never includes the password hash."""
+def public_view(row: UserAccount, *, include_email: bool = True) -> dict:
+    """Serialise an account for the API — never includes the password hash.
+
+    ``include_email`` is False for non-admin readers: who has which account
+    is governance information, but who owns which email address is not.
+    """
     return {
         "id": row.id,
         "username": row.username,
-        "email": row.email,
+        "email": (row.email if include_email else None),
         "role": row.role,
         "is_active": bool(row.is_active),
         "created_by": row.created_by,

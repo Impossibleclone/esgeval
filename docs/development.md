@@ -57,7 +57,7 @@ backend startup and cached; the first large upload therefore does not stall.
 
 ```bash
 cd backend
-../.venv/bin/python -m pytest tests -q        # 95 tests, offline, fast
+../.venv/bin/python -m pytest tests -q        # 96 tests, offline, fast
 cd ../frontend
 npm test                                     # 23 tests (node:test, no deps)
 npm run lint                                 # oxlint — 0 warnings

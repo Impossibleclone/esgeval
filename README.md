@@ -117,7 +117,7 @@ duplicate CIDs. Only the owner (backend oracle wallet) can write.
 | `GET/POST/DELETE` | `/auditors` | Auditor allowlist (view: auditor, write: admin) |
 | `GET/POST/DELETE` | `/admins` | Runtime admin management (write: admin; env bootstrap is non-removable) |
 | `POST` | `/auth/register` · `/auth/login` | Username + password sign-up / sign-in (non-signing identities) |
-| `GET/POST/PATCH` | `/users` | Account management: list, create, change role / deactivate (admin) |
+| `GET/POST/PATCH` | `/users` | Account list (auditor reads, admin writes) — create, change role, deactivate |
 | `POST` | `/report` | Upload PDF → pin IPFS → AI extract → score (auth required) |
 | `GET` | `/reports?status=ALL&mine=true` | Reports, newest-first, stage filter + submitter scoping |
 | `GET` | `/report/{id}` | Single report detail |

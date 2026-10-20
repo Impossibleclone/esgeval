@@ -133,18 +133,19 @@ For a wallet session `wallet` holds the address and `username` is `null`.
 
 ### `GET /users` · `POST /users` · `PATCH /users/{id}` · `POST /users/{id}/password`
 
-Account administration (admin only).
+Account administration.
 
 - `GET /users` — `{ count, users: [{ id, username, email, role, is_active,
   created_by, created_at, last_login_at, locked }] }`. Password hashes are
-  never returned.
-- `POST /users` — body `{ "username", "password", "email"?, "role"? }` (role
-  `participant` | `admin`). 400 on a duplicate username, a policy violation, or
-  the `auditor` role.
-- `PATCH /users/{id}` — body `{ "role"?, "is_active"? }`. 409 when the change
-  would demote or deactivate the **last** administrator.
-- `POST /users/{id}/password` — body `{ "new_password": "…" }`. Also clears
-  any lockout.
+  never returned. Auditors may read the list (emails are stripped for them —
+  `email: null`); every write stays admin-only.
+- `POST /users` — **admin only**. Body `{ "username", "password", "email"?,
+  "role"? }` (role `participant` | `admin`). 400 on a duplicate username, a
+  policy violation, or the `auditor` role.
+- `PATCH /users/{id}` — **admin only**. Body `{ "role"?, "is_active"? }`. 409
+  when the change would demote or deactivate the **last** administrator.
+- `POST /users/{id}/password` — **admin only**. Body `{ "new_password": "…" }`.
+  Also clears any lockout.
 
 ### `GET /auditors` · `POST /auditors` · `DELETE /auditors/{address}`
 

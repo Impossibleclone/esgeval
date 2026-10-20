@@ -21,9 +21,9 @@ import { PageHeader, ShortAddress } from '../components/ui';
 const DEFAULT_ETHERSCAN = 'https://amoy.polygonscan.com/address';
 
 const TABS = [
-  { id: 'auditors', label: 'Auditor allowlist', hint: 'Wallets that can approve verdicts' },
-  { id: 'admins', label: 'Administrators', hint: 'Wallets with full governance access' },
-  { id: 'accounts', label: 'Accounts', hint: 'Username + password users' },
+  { id: 'auditors', label: 'Auditors' },
+  { id: 'admins', label: 'Admins' },
+  { id: 'accounts', label: 'Accounts' },
 ];
 
 export default function UsersRolesPage() {
@@ -38,16 +38,20 @@ export default function UsersRolesPage() {
   const [message, setMessage] = useState(null);
 
   // Pure fetch (no state changes) so the mount effect never sets state
-  // synchronously.
+  // synchronously. Auditors may read the account list too (emails are
+  // stripped server-side for them) — only the writes are admin-only.
   const fetchAll = useCallback(async () => {
-    const [a, m] = await Promise.all([api.get('/auditors'), api.get('/admins')]);
-    const accounts = user?.isAdmin ? (await api.get('/users')).data.users || [] : [];
+    const [a, m, u] = await Promise.all([
+      api.get('/auditors'),
+      api.get('/admins'),
+      api.get('/users'),
+    ]);
     return {
       auditors: a.data.auditors || [],
       admins: m.data.admins || [],
-      accounts,
+      accounts: u.data.users || [],
     };
-  }, [user]);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -132,7 +136,7 @@ export default function UsersRolesPage() {
       <PageHeader
         icon={UserCheck}
         title="Users & Roles"
-        description="Roles are enforced server-side. Auditors finalize verdicts; admins manage access."
+        description="Manage who can do what — wallets in Auditors and Admins, username users in Accounts."
         actions={
           <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-500">
             <Lock className="h-3 w-3" /> Server-enforced
@@ -140,20 +144,30 @@ export default function UsersRolesPage() {
         }
       />
 
-      {/* Tabs */}
+      {/* Tabs (with live counts) */}
       <div className="mb-6 flex gap-1 rounded-2xl border border-slate-200 bg-white p-1">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={`flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
-              tab === t.id ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
-            }`}
-          >
-            {t.label}
-            <span className="ml-2 hidden text-[11px] font-normal opacity-60 sm:inline">{t.hint}</span>
-          </button>
-        ))}
+        {TABS.map((t) => {
+          const count =
+            t.id === 'auditors' ? auditors.length : t.id === 'admins' ? admins.length : accounts.length;
+          return (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+                tab === t.id ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+              }`}
+            >
+              {t.label}
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                  tab === t.id ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {error && <p className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-600">{error}</p>}
@@ -196,7 +210,7 @@ export default function UsersRolesPage() {
 
       {!canManage && (
         <p className="mt-4 text-[11px] text-slate-400">
-          You are an auditor — this view is read-only. Ask an admin to make changes.
+          Read-only — an admin makes changes.
         </p>
       )}
     </div>
@@ -385,47 +399,49 @@ function Gate({ icon, title, text }) {
 
 function RoleExplainer() {
   return (
-    <div className="card mb-6 p-6">
-      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-slate-400">
+    <details className="card mb-6">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-6 py-4 text-xs font-semibold uppercase tracking-widest text-slate-400 transition-colors hover:text-slate-600">
         <Info className="h-3.5 w-3.5" /> How roles work
-      </p>
-      <div className="mt-4 grid gap-5 lg:grid-cols-3">
-        <div>
-          <p className="text-xs font-bold text-slate-800">1 · Who are you?</p>
-          <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-500">
-            <li className="flex gap-1.5">
-              <Wallet className="mt-0.5 h-3 w-3 shrink-0 text-indigo-500" />
-              <span><span className="font-semibold text-slate-700">Wallet</span> — MetaMask. Signs, so it can approve.</span>
-            </li>
-            <li className="flex gap-1.5">
-              <UserRound className="mt-0.5 h-3 w-3 shrink-0 text-emerald-500" />
-              <span><span className="font-semibold text-slate-700">Account</span> — username + password. Never approves.</span>
-            </li>
-          </ul>
+      </summary>
+      <div className="border-t border-slate-100 px-6 py-5">
+        <div className="grid gap-5 lg:grid-cols-3">
+          <div>
+            <p className="text-xs font-bold text-slate-800">1 · Who are you?</p>
+            <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-500">
+              <li className="flex gap-1.5">
+                <Wallet className="mt-0.5 h-3 w-3 shrink-0 text-indigo-500" />
+                <span><span className="font-semibold text-slate-700">Wallet</span> — MetaMask. Signs, so it can approve.</span>
+              </li>
+              <li className="flex gap-1.5">
+                <UserRound className="mt-0.5 h-3 w-3 shrink-0 text-emerald-500" />
+                <span><span className="font-semibold text-slate-700">Account</span> — username + password. Never approves.</span>
+              </li>
+            </ul>
+          </div>
+          <div>
+            <p className="text-xs font-bold text-slate-800">2 · What can you do?</p>
+            <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-500">
+              <li><span className="font-semibold text-violet-700">Admin</span> — accounts, roles, allowlists.</li>
+              <li><span className="font-semibold text-indigo-700">Auditor</span> — approves verdicts.</li>
+              <li><span className="font-semibold text-slate-700">Participant</span> — uploads, submits, tracks.</li>
+            </ul>
+          </div>
+          <div>
+            <p className="text-xs font-bold text-slate-800">3 · Where do I assign it?</p>
+            <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-500">
+              <li><span className="font-semibold text-slate-700">Auditors</span> tab — wallets that approve.</li>
+              <li><span className="font-semibold text-slate-700">Admins</span> tab — wallets with full access.</li>
+              <li><span className="font-semibold text-slate-700">Accounts</span> tab — username users, roles, passwords.</li>
+              <li className="rounded-lg bg-amber-50 px-2 py-1.5 text-amber-700">
+                <span className="font-semibold">Bootstrap admins</span> — from{' '}
+                <code className="font-mono text-[10px]">ADMIN_ADDRESSES</code>; always admin, never removable.
+              </li>
+            </ul>
+          </div>
         </div>
-        <div>
-          <p className="text-xs font-bold text-slate-800">2 · What can you do?</p>
-          <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-500">
-            <li><span className="font-semibold text-violet-700">Admin</span> — accounts, roles, allowlists.</li>
-            <li><span className="font-semibold text-indigo-700">Auditor</span> — approves verdicts.</li>
-            <li><span className="font-semibold text-slate-700">Participant</span> — uploads, submits, tracks.</li>
-          </ul>
-        </div>
-        <div>
-          <p className="text-xs font-bold text-slate-800">3 · Where do I assign it?</p>
-          <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-slate-500">
-            <li><span className="font-semibold text-slate-700">Auditor allowlist</span> — wallets that approve.</li>
-            <li><span className="font-semibold text-slate-700">Administrators</span> — wallets with full access.</li>
-            <li><span className="font-semibold text-slate-700">Accounts</span> — username users, roles, passwords.</li>
-            <li className="rounded-lg bg-amber-50 px-2 py-1.5 text-amber-700">
-              <span className="font-semibold">Bootstrap admins</span> — from{' '}
-              <code className="font-mono text-[10px]">ADMIN_ADDRESSES</code>; always admin, never removable.
-            </li>
-          </ul>
-        </div>
+        <p className="mt-4 text-[11px] text-slate-400">Role changes apply at the next sign-in.</p>
       </div>
-      <p className="mt-4 text-[11px] text-slate-400">Role changes apply at the next sign-in.</p>
-    </div>
+    </details>
   );
 }
 
@@ -541,7 +557,9 @@ function AccountsPanel({ accounts, loading, canManage, onChanged }) {
           <Inbox className="h-8 w-8 text-slate-300" />
           <p className="text-sm font-semibold text-slate-600">No accounts yet</p>
           <p className="text-xs text-slate-400">
-            People can also sign up themselves from the login screen.
+            {canManage
+              ? 'Create one above — or let people sign up from the login screen.'
+              : 'An admin can create them.'}
           </p>
         </div>
       ) : (
@@ -563,7 +581,7 @@ function AccountsPanel({ accounts, loading, canManage, onChanged }) {
                     )}
                   </p>
                   <p className="truncate text-[11px] text-slate-400">
-                    {a.email || 'no email'} · last sign-in{' '}
+                    {a.email ? `${a.email} · ` : ''}last sign-in{' '}
                     {a.last_login_at ? new Date(a.last_login_at).toLocaleString() : 'never'}
                   </p>
                 </div>
@@ -616,7 +634,7 @@ function AccountsPanel({ accounts, loading, canManage, onChanged }) {
 
       {!canManage && !loading && (
         <p className="text-[11px] text-slate-400">
-          You are an auditor — this view is read-only. Ask an admin to manage accounts.
+          Read-only — ask an admin to create accounts or change roles.
         </p>
       )}
     </div>

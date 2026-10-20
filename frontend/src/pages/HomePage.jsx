@@ -103,9 +103,7 @@ export default function HomePage() {
           </div>
           <p className="mt-4 text-sm font-semibold text-slate-900">Report Ingestion</p>
           <p className="mt-1 text-xs leading-relaxed text-slate-500">
-            Upload your sustainability report (PDF). AI extracts the 39-KPI E/S/G set, scores
-            it against benchmarks and queues it for audit — provenance (submitter + extraction
-            mode) is recorded on-chain.
+            Upload a PDF — 39 KPIs extracted, scored and queued for audit.
           </p>
         </Link>
 
@@ -121,8 +119,7 @@ export default function HomePage() {
           </div>
           <p className="mt-4 text-sm font-semibold text-slate-900">Structured Entry</p>
           <p className="mt-1 text-xs leading-relaxed text-slate-500">
-            No polished report? Enter KPI values directly through the form — pinned to IPFS,
-            scored by the same engine, same audit pipeline.
+            Enter KPI values directly — same scoring and audit pipeline.
           </p>
         </Link>
 
@@ -138,8 +135,7 @@ export default function HomePage() {
           </div>
           <p className="mt-4 text-sm font-semibold text-slate-900">Submissions</p>
           <p className="mt-1 text-xs leading-relaxed text-slate-500">
-            Every report in the pipeline with score breakdowns, extraction mode and on-chain
-            provenance. Participants see their own; auditors see the whole ledger.
+            Every report with its score, extraction mode and provenance.
           </p>
         </Link>
 
@@ -156,9 +152,7 @@ export default function HomePage() {
             </div>
             <p className="mt-4 text-sm font-semibold text-slate-900">Audit Dashboard</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Review extracted & scored reports, then approve with your MetaMask signature.
-              The verdict is verified against your allowlisted wallet and committed to the
-              registry.
+              Review reports and approve with your wallet signature.
             </p>
           </Link>
         )}
@@ -174,10 +168,9 @@ export default function HomePage() {
               </span>
               <ArrowRight className="h-4 w-4 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-violet-500" />
             </div>
-            <p className="mt-4 text-sm font-semibold text-slate-900">Users & Roles</p>
+            <p className="mt-4 text-sm font-semibold text-slate-900">Users &amp; Roles</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Grant or revoke the auditor and admin roles in-app — no config edits. Only
-              allowlisted wallets can finalize verdicts; checks are server-side.
+              Grant or revoke auditor and admin access.
             </p>
           </Link>
         )}
@@ -195,8 +188,7 @@ export default function HomePage() {
             </div>
             <p className="mt-4 text-sm font-semibold text-slate-900">System Status</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              One screen for the whole stack — integrations, benchmark workbook, auth
-              hardening and live counts.
+              Integrations, configuration and live counts.
             </p>
           </Link>
         )}
@@ -209,10 +201,10 @@ export default function HomePage() {
         </p>
         <ol className="mt-3 grid grid-cols-1 gap-3 text-xs text-slate-600 sm:grid-cols-4">
           {[
-            ['1 · Submit', 'Company uploads a report or structured form (IPFS pin, submitter recorded).'],
-            ['2 · AI + Score', 'AI extracts the 39 KPIs; deterministic benchmark scoring with pillar breakdown.'],
-            ['3 · Audit', 'An allowlisted auditor signs an approval with MetaMask — wallet must match session.'],
-            ['4 · Immutable', 'The verdict is committed to the ESG registry; anyone can query the public ledger.'],
+            ['1 · Submit', 'Company uploads a report or form.'],
+            ['2 · AI + Score', 'AI extracts 39 KPIs and scores them.'],
+            ['3 · Audit', 'An auditor signs the approval with their wallet.'],
+            ['4 · Immutable', 'The verdict is written to the public ledger.'],
           ].map(([t, d]) => (
             <li key={t} className="rounded-xl bg-slate-50 p-3">
               <p className="font-semibold text-slate-800">{t}</p>
@@ -222,7 +214,7 @@ export default function HomePage() {
         </ol>
         <p className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-400">
           <Lock className="h-3 w-3" />
-          Every mutating step is gated by role server-side; the UI only mirrors those rules.
+          Every step is gated by role on the server.
         </p>
       </div>
     </div>

@@ -11,8 +11,7 @@
 import { useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import {
-  Leaf, Loader2, Wallet, ShieldCheck, UserCheck, Building2, Lock, Shuffle,
-  KeyRound, UserPlus, ArrowLeft,
+  Leaf, Loader2, Wallet, Lock, Shuffle, KeyRound, UserPlus, ArrowLeft,
 } from 'lucide-react';
 import { useAuth } from '../context/authContext';
 import { toUserMessage } from '../lib/errors';
@@ -255,25 +254,11 @@ export default function LoginPage() {
             </>
           )}
 
-          <div className="mt-6 space-y-2">
-            <RoleRow
-              icon={ShieldCheck}
-              cls="bg-violet-50 text-violet-600"
-              title="Admin"
-              desc="Accounts, roles and allowlists"
-            />
-            <RoleRow
-              icon={UserCheck}
-              cls="bg-indigo-50 text-indigo-600"
-              title="Auditor"
-              desc="Approves verdicts (wallet sign-in)"
-            />
-            <RoleRow
-              icon={Building2}
-              cls="bg-emerald-50 text-emerald-600"
-              title="Participant"
-              desc="Uploads reports and submits KPIs"
-            />
+          <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3 text-[11px] leading-relaxed text-slate-500">
+            <span className="font-semibold text-slate-700">Admin</span> ·{' '}
+            <span className="font-semibold text-slate-700">Auditor</span> ·{' '}
+            <span className="font-semibold text-slate-700">Participant</span> — an admin
+            assigns your role in <span className="font-semibold text-slate-700">Users &amp; Roles</span>.
           </div>
         </div>
 
@@ -283,20 +268,6 @@ export default function LoginPage() {
           <Lock className="ml-2 h-3 w-3" />
           Roles are enforced by the backend.
         </p>
-      </div>
-    </div>
-  );
-}
-
-function RoleRow({ icon: Icon, cls, title, desc }) {
-  return (
-    <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2.5">
-      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${cls}`}>
-        <Icon className="h-4 w-4" />
-      </span>
-      <div className="min-w-0">
-        <p className="text-xs font-semibold text-slate-800">{title}</p>
-        <p className="text-[11px] text-slate-500">{desc}</p>
       </div>
     </div>
   );

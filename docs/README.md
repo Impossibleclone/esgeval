@@ -17,5 +17,5 @@ Technical documentation for FYP-ESGEval — the Web2 + AI + Web3 ESG verificatio
 
 - **Stack:** FastAPI + SQLAlchemy + PostgreSQL · LangChain + Groq (LLM) · PyMuPDF (PDF text) · fastembed (local embeddings) · Pinata/IPFS · Web3.py + Polygon Amoy · React 19 + Vite + Ethers.
 - **Run it:** `docker compose up` → frontend `http://localhost:5173`, API `http://localhost:8000`.
-- **Tests:** `cd backend && ../.venv/bin/python -m pytest tests -q` → 95 passing (no DB/network required for the suite). `cd frontend && npm test` → 23 passing (node:test, no dependencies).
+- **Tests:** `cd backend && ../.venv/bin/python -m pytest tests -q` → 96 passing (no DB/network required for the suite). `cd frontend && npm test` → 23 passing (node:test, no dependencies).
 - **Committed:** `main` branch, local-first (do not push unless asked).

@@ -239,3 +239,11 @@ def test_public_view_never_leaks_the_hash(db):
     assert view["username"] == "alice"
     assert view["role"] == "participant"
     assert view["is_active"] is True
+
+
+def test_public_view_can_hide_the_email(db):
+    # Auditors may read the account list; who owns which email is admin-only.
+    row = users.create_user(db, "alice", GOOD_PASSWORD, email="alice@example.com")
+    assert users.public_view(row)["email"] == "alice@example.com"
+    assert users.public_view(row, include_email=False)["email"] is None
+    assert users.public_view(row, include_email=False)["username"] == "alice"

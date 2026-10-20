@@ -126,11 +126,20 @@ def login_account(
 @router.get("/users")
 def list_accounts(
     db: Session = Depends(get_db),
-    _: dict = Depends(require_roles("admin")),
+    viewer: dict = Depends(require_roles("auditor")),
 ):
-    """All username + password accounts (never exposes password hashes)."""
+    """All username + password accounts (never exposes password hashes).
+
+    Auditors may read the list — who holds which role is governance
+    information they need — but email addresses are admin-only. Every write
+    stays admin-only.
+    """
     rows = users_service.list_users(db)
-    return {"count": len(rows), "users": [users_service.public_view(r) for r in rows]}
+    is_admin = viewer.get("role") == "admin"
+    return {
+        "count": len(rows),
+        "users": [users_service.public_view(r, include_email=is_admin) for r in rows],
+    }
 
 
 @router.post("/users")

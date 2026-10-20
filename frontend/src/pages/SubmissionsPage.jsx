@@ -121,9 +121,7 @@ export default function SubmissionsPage() {
           <Inbox className="h-8 w-8 text-slate-300" />
           <p className="text-sm font-semibold text-slate-600">No submissions{filter !== 'ALL' ? ` in “${filter}”` : ''}</p>
           <p className="text-xs text-slate-400">
-            {mine
-              ? 'Upload a report (Report Ingestion) or use the structured form (Structured Entry) to get started.'
-              : 'Nothing here yet — submissions will appear as they flow through the pipeline.'}
+            {mine ? 'Upload a report or use the structured form to get started.' : 'Nothing here yet.'}
           </p>
         </div>
       )}

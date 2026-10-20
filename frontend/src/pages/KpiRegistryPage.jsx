@@ -51,7 +51,7 @@ export default function KpiRegistryPage() {
       <PageHeader
         icon={BookOpen}
         title="KPI Registry"
-        description={`The canonical ${data.count}-KPI framework. The AI extraction schema, structured form and scoring engine are all generated from this exact list — no drift possible.`}
+        description={`The canonical ${data.count}-KPI framework — one registry drives extraction, the form and scoring.`}
         actions={
           <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2">
             {Object.entries(data.pillar_weights || {}).map(([p, w]) => (
