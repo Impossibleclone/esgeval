@@ -25,3 +25,8 @@ htmlcov/
 # Build-seed pip cache (host wheels used to pre-warm the BuildKit pip cache;
 # never committed, and excluded from the image context via backend/.dockerignore)
 pip-cache-seed/
+
+# Large real-world test reports (32 MB+) — keep them out of the repository.
+# The tracked sample reports (NOVA, HELIOS) stay in sample_reports/.
+sample_reports/*-esg-report-*.pdf
+sample_reports/infosys-esg-report-2024-25.pdf
