@@ -3,14 +3,20 @@
 Run with: ``uvicorn app.main:app --host 0.0.0.0 --port 8000``
 """
 
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.requests import Request
 
 from app.api import admins, audit, auth, auditors, health, history, kpis, reports, submissions, system, users
 from app.config import settings
 from app.database import init_db
+
+logger = logging.getLogger("esg_eval")
 
 
 def _init_db_best_effort() -> None:
@@ -54,6 +60,37 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Last line of defence: a bug must never reach the client as a dump.
+
+    The traceback is logged server-side; the client gets one clean sentence.
+    """
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error. The failure was logged server-side."},
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Turn FastAPI's validation list into one readable sentence.
+
+    The default 422 body is a list of objects — useful for a machine, noisy
+    for a human. The frontend renders `detail` verbatim, so it must be a
+    clean string.
+    """
+    problems = []
+    for err in exc.errors():
+        field = ".".join(
+            str(part) for part in err.get("loc", []) if part not in ("body", "query", "path")
+        )
+        problems.append(f"{field or 'input'}: {err.get('msg', 'invalid value')}")
+    detail = "; ".join(problems)[:300] or "Invalid request."
+    return JSONResponse(status_code=422, content={"detail": detail})
 
 app.include_router(health.router)
 app.include_router(kpis.router)

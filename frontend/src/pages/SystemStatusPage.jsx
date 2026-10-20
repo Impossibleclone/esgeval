@@ -8,7 +8,7 @@ import {
   Activity, Database, HardDrive, Boxes, Cpu, CheckCircle2, XCircle, AlertTriangle, Loader2, ShieldCheck, FileSpreadsheet, KeyRound, Server,
 } from 'lucide-react';
 import { api } from '../lib/auth';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authContext';
 import { PageHeader } from '../components/ui';
 
 function StatusPill({ ok }) {
@@ -44,21 +44,21 @@ export default function SystemStatusPage() {
     (async () => {
       try {
         const h = await api.get('/health');
-        mounted && setHealth(h.data);
+        if (mounted) setHealth(h.data);
         const k = await api.get('/kpis');
-        mounted && setKpiCount(k.data.count);
+        if (mounted) setKpiCount(k.data.count);
       } catch {
-        mounted && setStatus('error');
+        if (mounted) setStatus('error');
       }
       if (isAdmin) {
         try {
           const s = await api.get('/system/status');
-          mounted && setAdminData(s.data);
+          if (mounted) setAdminData(s.data);
         } catch {
-          setAdminErr(true);
+          if (mounted) setAdminErr(true);
         }
       }
-      mounted && setStatus('ready');
+      if (mounted) setStatus('ready');
     })();
     return () => {
       mounted = false;

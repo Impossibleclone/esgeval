@@ -10,7 +10,8 @@ import SubmissionsPage from './pages/SubmissionsPage';
 import KpiRegistryPage from './pages/KpiRegistryPage';
 import SystemStatusPage from './pages/SystemStatusPage';
 import PublicHistoryPage from './pages/PublicHistoryPage';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider } from './context/AuthContext';
+import { useAuth } from './context/authContext';
 
 // The app is login-first: every workspace route redirects to /login until a
 // MetaMask session exists. Role *content* (which cards/actions are available)

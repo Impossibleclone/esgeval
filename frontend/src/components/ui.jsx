@@ -1,25 +1,12 @@
 import { ShieldCheck } from 'lucide-react';
+import { scoreTone } from '../lib/score';
 
 /**
  * Shared UI primitives so every page shares one clean design language.
+ *
+ * Only components live here — plain helpers (e.g. `scoreTone`) belong in
+ * `src/lib/` so Fast Refresh keeps working.
  */
-
-export function scoreTone(score) {
-  if (score === null || score === undefined) {
-    return {
-      text: 'text-slate-500',
-      pill: 'bg-slate-100 text-slate-600',
-      ring: 'ring-slate-200',
-    };
-  }
-  if (score >= 70) {
-    return { text: 'text-emerald-600', pill: 'bg-emerald-50 text-emerald-700', ring: 'ring-emerald-200' };
-  }
-  if (score >= 40) {
-    return { text: 'text-amber-600', pill: 'bg-amber-50 text-amber-700', ring: 'ring-amber-200' };
-  }
-  return { text: 'text-red-600', pill: 'bg-red-50 text-red-700', ring: 'ring-red-200' };
-}
 
 export function PageHeader({ icon: Icon, title, description, actions }) {
   return (

@@ -57,7 +57,11 @@ backend startup and cached; the first large upload therefore does not stall.
 
 ```bash
 cd backend
-../.venv/bin/python -m pytest tests -q        # 84 tests, offline, fast
+../.venv/bin/python -m pytest tests -q        # 93 tests, offline, fast
+cd ../frontend
+npm test                                     # 9 tests (node:test, no deps)
+npm run lint                                 # oxlint — 0 warnings
+npm run build                                # production bundle
 ```
 
 | File | Covers |
@@ -69,6 +73,8 @@ cd backend
 | `tests/test_extraction_salvage.py` | recovering partially-valid LLM structured output (`failed_generation`) |
 | `tests/test_auth.py` | nonce → EIP-191 sign → JWT, role resolution, allowlist, role gating |
 | `tests/test_accounts.py` | username/password accounts: hashing, policy, lockout, role gating, wallet-only approval |
+| `tests/test_error_sanitization.py` | no internal detail (URLs, secrets, key material, tracebacks) ever reaches a client |
+| `frontend/tests/errors.test.mjs` | the UI error mapper — a raw MetaMask/ethers dump can never be rendered |
 
 The RAG embedding model and LLM are **not** exercised by the suite; test them
 live via the sample reports below.

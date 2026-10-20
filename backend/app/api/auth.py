@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db, require_auth
 from app.schemas import ChallengeRequest, VerifyRequest
 from app.services import auth
+from app.services.safe_errors import sanitize_detail
 
 router = APIRouter(tags=["auth"])
 
@@ -30,7 +31,7 @@ def verify_signature(payload: VerifyRequest, db: Session = Depends(get_db)):
     try:
         token, wallet, role = auth.verify_challenge(db, payload.address, payload.signature)
     except ValueError as exc:
-        raise HTTPException(status_code=401, detail=str(exc)) from exc
+        raise HTTPException(status_code=401, detail=sanitize_detail(str(exc))) from exc
 
     return {
         "token": token,

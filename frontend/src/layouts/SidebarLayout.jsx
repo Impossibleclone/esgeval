@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Leaf, LayoutDashboard, UploadCloud, ClipboardCheck, ShieldCheck, Globe, UserCheck, Boxes, HardDrive, Wifi, WifiOff, Wallet, LogOut, Loader2, FileText, BookOpen, Activity, UserRound } from 'lucide-react';
 import axios from 'axios';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authContext';
+import { toUserMessage } from '../lib/errors';
 import { ShortAddress } from '../components/ui';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
@@ -37,11 +38,8 @@ const navSections = [
   },
 ];
 
-// Flat list for header title resolution.
-const allNavItems = navSections.flatMap((s) => s.items);
-
 function WalletPanel() {
-  const { user, checked, login, logout, roleMeta } = useAuth();
+  const { user, login, logout, roleMeta } = useAuth();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -53,7 +51,7 @@ function WalletPanel() {
       await login();
       navigate('/');
     } catch (err) {
-      setError(err?.response?.data?.detail || err?.message || 'Sign-in failed');
+      setError(toUserMessage(err, 'Sign-in failed. Please try again.'));
     } finally {
       setBusy(false);
     }

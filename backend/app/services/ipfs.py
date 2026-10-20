@@ -7,6 +7,7 @@ import requests
 from fastapi import HTTPException
 
 from app.config import settings
+from app.services.safe_errors import upstream_failure
 
 
 def pin_to_pinata(file_bytes: bytes, filename: str) -> str:
@@ -24,7 +25,17 @@ def pin_to_pinata(file_bytes: bytes, filename: str) -> str:
     response = requests.post(url, files={"file": (filename, file_bytes)}, headers=headers)
     if response.status_code == 200:
         return response.json()["IpfsHash"]
-    raise HTTPException(status_code=500, detail=f"Pinata error: {response.text}")
+    # The upstream body is logged, never returned — it can carry provider
+    # internals and request identifiers we do not want echoed to the client.
+    raise upstream_failure(
+        "Pinata pin",
+        f"HTTP {response.status_code}: {response.text[:400]}",
+        public=(
+            f"Could not pin the report to IPFS (Pinata returned HTTP "
+            f"{response.status_code}). Check the Pinata API keys and try again."
+        ),
+        status_code=502,
+    )
 
 
 def pin_json_payload(payload: dict, filename: str, with_timestamp: bool = True) -> str:

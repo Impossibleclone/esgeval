@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import {
   ShieldCheck, FileSearch, ExternalLink, Loader2, CheckCircle2, ChevronDown,
-  ChevronUp, TrendingUp, RefreshCw, Gauge, AlertTriangle, Inbox, Lock, ShieldAlert, Wallet,
+  ChevronUp, TrendingUp, RefreshCw, Gauge, AlertTriangle, AlertCircle, Inbox, Lock, ShieldAlert, Wallet,
 } from 'lucide-react';
 import { PageHeader, ScorePill, ShortAddress, StatCard } from '../components/ui';
 import { kpiMeta, kpiGroups } from '../data/kpis';
 import { api, connectSigner } from '../lib/auth';
-import { useAuth } from '../context/AuthContext';
+import { toUserMessage } from '../lib/errors';
+import { useAuth } from '../context/authContext';
 
 const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs';
 
@@ -199,12 +200,19 @@ export default function AuditPage() {
   const [loading, setLoading] = useState(true);
   const [signingId, setSigningId] = useState(null);
   const [successMsg, setSuccessMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const fetchReports = async () => {
+  // Pure fetch (no state changes) so the mount effect never sets state
+  // synchronously; the Refresh button uses `refresh`.
+  const fetchReports = useCallback(async () => {
+    const res = await api.get('/reports');
+    return res.data;
+  }, []);
+
+  const refresh = async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      const res = await api.get('/reports');
-      setReports(res.data);
+      setReports(await fetchReports());
     } catch (error) {
       console.error('Failed to fetch reports:', error);
     } finally {
@@ -213,22 +221,40 @@ export default function AuditPage() {
   };
 
   useEffect(() => {
-    if (user?.isAuditor) fetchReports();
-  }, [user?.isAuditor]);
+    if (!user?.isAuditor) return undefined;
+    let cancelled = false;
+    fetchReports()
+      .then((data) => {
+        if (!cancelled) setReports(data);
+      })
+      .catch((error) => {
+        if (!cancelled) console.error('Failed to fetch reports:', error);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.isAuditor, fetchReports]);
 
   const handleApprove = async (report) => {
     if (!window.ethereum) {
-      alert('Please install MetaMask to audit reports.');
+      setErrorMsg('MetaMask is not installed. Install the browser extension to approve reports.');
       return;
     }
 
     try {
       setSigningId(report.id);
       setSuccessMsg('');
+      setErrorMsg('');
 
       const { signer, address: signerAddress } = await connectSigner();
       if (signerAddress !== user.wallet) {
-        alert(`MetaMask is connected to a different wallet than the one you signed in with.\nConnected: ${signerAddress}\nSession: ${user.wallet}`);
+        setErrorMsg(
+          'MetaMask is connected to a different wallet than the one you signed in with. ' +
+            'Switch to the same account in MetaMask and try again.',
+        );
         return;
       }
 
@@ -257,14 +283,12 @@ export default function AuditPage() {
           ? `Report #${report.id} verified by ${short} and committed to Polygon Amoy (${tx_hash.substring(0, 18)}…)`
           : `Report #${report.id} verified by ${short} (chain commit pending — configure Alchemy/contract keys)`
       );
-      fetchReports();
+      refresh();
     } catch (error) {
       console.error('Signing failed:', error);
-      if (error.code !== 'ACTION_REJECTED') {
-        // Wallet-connect errors (e.g. MetaMask -32002) carry an actionable
-        // message; API/unknown errors get the generic hint.
-        alert(error?.isAxiosError ? 'Signing or approval failed. Check console for details.' : (error?.message || 'Signing or approval failed. Check console for details.'));
-      }
+      setErrorMsg(
+        toUserMessage(error, 'Signing or approval failed. Please try again.'),
+      );
     } finally {
       setSigningId(null);
     }
@@ -320,7 +344,7 @@ export default function AuditPage() {
         title="Audit Dashboard"
         description="Review AI-extracted scores, sign with MetaMask, and commit the verdict to Polygon Amoy."
         actions={
-          <button onClick={fetchReports} className="btn-secondary">
+          <button onClick={refresh} className="btn-secondary">
             <RefreshCw className="h-4 w-4" /> Refresh
           </button>
         }
@@ -356,6 +380,14 @@ export default function AuditPage() {
         <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 animate-[fade-up_0.3s_ease-out]">
           <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
           <p className="text-sm font-medium text-emerald-700">{successMsg}</p>
+        </div>
+      )}
+
+      {/* Error banner — always a clean, human sentence (never a raw dump) */}
+      {errorMsg && (
+        <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 animate-[fade-up_0.3s_ease-out]">
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-500" />
+          <p className="text-sm font-medium leading-relaxed text-red-700">{errorMsg}</p>
         </div>
       )}
 

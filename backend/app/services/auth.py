@@ -37,6 +37,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import Admin, Auditor, AuthNonce
+from app.services.safe_errors import sanitize_detail
 
 #: How long a nonce stays valid before it expires, and how long a JWT lives.
 NONCE_TTL_MINUTES = 10
@@ -106,7 +107,8 @@ def verify_challenge(db: Session, address: str, signature: str) -> tuple[str, st
             encode_defunct(text=auth_message(row.nonce)), signature=signature
         )
     except Exception as exc:
-        raise ValueError(f"Malformed signature: {exc}") from exc
+        # Sanitized: the raw eth_account error can carry implementation detail.
+        raise ValueError(sanitize_detail(f"Malformed signature: {exc}")) from exc
 
     if normalize_address(recovered) != addr:
         raise ValueError("Signature does not match the claimed wallet address.")

@@ -2,12 +2,12 @@
 // Admins/auditors see everything; participants see only their own records
 // (server-side via `mine=true` — the API never leaks others' submissions).
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FileText, Inbox, Loader2, ChevronDown, ChevronUp, User, Fingerprint, ShieldCheck, Link2,
 } from 'lucide-react';
 import { api } from '../lib/auth';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authContext';
 import { PageHeader, ShortAddress, ScorePill } from '../components/ui';
 
 const DEFAULT_ETHERSCAN = 'https://amoy.polygonscan.com/address';
@@ -40,20 +40,28 @@ export default function SubmissionsPage() {
 
   const mine = !user.isAuditor && !user.isAdmin;
 
-  const load = async () => {
-    setStatus('loading');
-    try {
-      const { data } = await api.get('/reports', { params: { status: 'ALL', mine: mine || undefined } });
-      setRows(data || []);
-      setStatus('ready');
-    } catch {
-      setStatus('error');
-    }
-  };
+  // Pure fetch (no state changes) so effects can call it without setting
+  // state synchronously.
+  const fetchRows = useCallback(async () => {
+    const { data } = await api.get('/reports', { params: { status: 'ALL', mine: mine || undefined } });
+    return data || [];
+  }, [mine]);
 
   useEffect(() => {
-    load();
-  }, [mine]);
+    let cancelled = false;
+    fetchRows()
+      .then((data) => {
+        if (cancelled) return;
+        setRows(data);
+        setStatus('ready');
+      })
+      .catch(() => {
+        if (!cancelled) setStatus('error');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchRows]);
 
   const filtered = useMemo(
     () => (filter === 'ALL' ? rows : rows.filter((r) => r.status === filter)),

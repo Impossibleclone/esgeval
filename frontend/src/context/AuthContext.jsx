@@ -5,31 +5,15 @@
 //   account → username + password. Cannot sign, therefore never approves.
 // Roles: admin > auditor > participant (see docs/auth.md).
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, clearToken, connectSigner, getToken, isTokenExpired, setToken } from '../lib/auth';
-
-const AuthContext = createContext(null);
+import { AuthContext } from './authContext';
 
 const ROLE_META = {
   admin: { label: 'Admin', cls: 'bg-violet-100 text-violet-700' },
   auditor: { label: 'Auditor', cls: 'bg-indigo-100 text-indigo-700' },
   participant: { label: 'Participant', cls: 'bg-slate-100 text-slate-600' },
 };
-
-function claimsToUser(claims) {
-  const role = claims.role || 'participant';
-  const authType = claims.auth_type || 'wallet';
-  return {
-    wallet: authType === 'wallet' ? claims.sub : null,
-    username: authType === 'password' ? claims.username || claims.sub : null,
-    authType,
-    role,
-    isAuditor: role === 'auditor' || role === 'admin',
-    isAdmin: role === 'admin',
-    // Only a wallet session can produce a signature (and approve a verdict).
-    canSign: authType === 'wallet',
-  };
-}
 
 function sessionToUser(data) {
   return {
@@ -45,22 +29,35 @@ function sessionToUser(data) {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [checked, setChecked] = useState(false);
+  // A stored token still has to be confirmed by the backend, so "checked"
+  // starts false whenever a usable token exists.
+  const [checked, setChecked] = useState(() => {
+    const token = getToken();
+    return !(token && !isTokenExpired(token));
+  });
 
   // Restore a valid session from localStorage on mount and refresh role info
   // from the backend (a wallet may have been allowlisted meanwhile).
   useEffect(() => {
     let mounted = true;
     const token = getToken();
-    if (token && !isTokenExpired(token)) {
-      setUser(claimsToUser(decodeStored(token)));
-      api
-        .get('/auth/me')
-        .then((res) => mounted && setUser(sessionToUser(res.data)))
-        .catch(() => mounted && setUser(null));
+    if (!token) return undefined;
+    if (isTokenExpired(token)) {
+      clearToken();
+      return undefined;
     }
-    setChecked(true);
-    return () => { mounted = false; };
+    api
+      .get('/auth/me')
+      .then((res) => mounted && setUser(sessionToUser(res.data)))
+      .catch(() => {
+        if (!mounted) return;
+        clearToken();
+        setUser(null);
+      })
+      .finally(() => mounted && setChecked(true));
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   const login = useCallback(async () => {
@@ -110,16 +107,4 @@ export function AuthProvider({ children }) {
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-function decodeStored(token) {
-  // Minimal local decode (exp already checked); payload shape:
-  // {sub, role, auth_type, username?, exp}
-  const [, payload] = token.split('.');
-  const b64 = payload.replace(/-/g, '+').replace(/_/g, '/');
-  return JSON.parse(atob(b64));
-}
-
-export function useAuth() {
-  return useContext(AuthContext);
 }

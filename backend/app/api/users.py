@@ -24,6 +24,7 @@ from app.schemas import (
 )
 from app.services import auth as auth_service
 from app.services import users as users_service
+from app.services.safe_errors import sanitize_detail
 
 router = APIRouter(tags=["accounts"])
 
@@ -93,7 +94,7 @@ def register_account(
             created_by="self-registration",
         )
     except users_service.AccountError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=400, detail=sanitize_detail(str(exc))) from exc
 
     token = auth_service.mint_session_token(
         row.username, row.role, auth_type="password", username=row.username
@@ -114,7 +115,7 @@ def login_account(
             db, payload.username, payload.password
         )
     except users_service.AccountError as exc:
-        raise HTTPException(status_code=401, detail=str(exc)) from exc
+        raise HTTPException(status_code=401, detail=sanitize_detail(str(exc))) from exc
     return _session_response(token, username, role)
 
 
@@ -159,7 +160,7 @@ def create_account(
             created_by=admin.get("username") or admin.get("sub"),
         )
     except users_service.AccountError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=400, detail=sanitize_detail(str(exc))) from exc
     return {
         "message": f"Account '{row.username}' created with role '{row.role}'.",
         "user": users_service.public_view(row),
@@ -198,7 +199,7 @@ def update_account(
         try:
             users_service.set_role(db, user_id, payload.role)
         except users_service.AccountError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(status_code=400, detail=sanitize_detail(str(exc))) from exc
 
     if payload.is_active is not None and payload.is_active != row.is_active:
         if (
@@ -233,5 +234,5 @@ def reset_account_password(
         row = users_service.reset_password(db, user_id, payload.new_password)
     except users_service.AccountError as exc:
         status = 404 if "not found" in str(exc).lower() else 400
-        raise HTTPException(status_code=status, detail=str(exc)) from exc
+        raise HTTPException(status_code=status, detail=sanitize_detail(str(exc))) from exc
     return {"message": f"Password updated for '{row.username}'.", "user": users_service.public_view(row)}

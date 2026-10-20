@@ -264,3 +264,33 @@ The prototype is honest about its scope. Before a real deployment:
 The rest of the platform's production checklist (migrations, workers, logging,
 observability, backups, CI) lives in [development.md](development.md) and the
 gaps list in `progress.md`.
+
+## 9. Error hygiene (what the user sees when something breaks)
+
+An error message is part of the product: it must be readable, and it must not
+leak internals. Two rules are enforced by code, not by convention:
+
+**Frontend** — `frontend/src/lib/errors.js` is the only place that turns a
+thrown value into text. A rejected MetaMask prompt used to render the whole
+ethers dump (`user rejected action (action="signMessage", reason="rejected",
+info={ "error": { "code": 4001, "data": { … } }, code=ACTION_REJECTED …})`);
+it now renders one sentence:
+
+> You rejected the request in MetaMask — nothing was signed. Click the button again when you are ready.
+
+The mapper also handles: server `detail` strings (used verbatim), FastAPI 422
+lists (folded into one sentence), unreachable-API, unknown errors (fallback,
+never a dump) and over-long messages (capped). Every page routes its errors
+through it — there are no `err.message` reads left in the UI.
+
+**Backend** — `backend/app/services/safe_errors.py` guarantees that no URL,
+API key, provider body, private key or traceback can reach a client. The
+chain service is the reason this exists: a web3 failure embeds the Alchemy
+RPC URL, and that URL *is* the API key. Upstream failures are logged
+server-side (redacted) and answered with a clean 502. A global handler in
+`app.main` turns any unhandled error into `500 {"detail": "Internal server
+error. The failure was logged server-side."}`.
+
+Both are covered by tests: `backend/tests/test_error_sanitization.py` and
+`frontend/tests/errors.test.mjs` (which pins the exact MetaMask dump from a
+real rejection).

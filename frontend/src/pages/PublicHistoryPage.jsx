@@ -3,7 +3,8 @@ import axios from 'axios';
 import {
   Search, Globe, ShieldCheck, ExternalLink, FileText, Loader2, ScanSearch, Landmark,
 } from 'lucide-react';
-import { PageHeader, ShortAddress, OnChainBadge, scoreTone } from '../components/ui';
+import { PageHeader, ShortAddress, OnChainBadge } from '../components/ui';
+import { scoreTone } from '../lib/score';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs';

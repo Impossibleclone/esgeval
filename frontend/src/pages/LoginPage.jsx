@@ -9,16 +9,16 @@
 // either path, and the landing page afterwards is role-aware.
 
 import { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import {
   Leaf, Loader2, Wallet, ShieldCheck, UserCheck, Building2, Lock, Shuffle,
   KeyRound, UserPlus, ArrowLeft,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authContext';
+import { toUserMessage } from '../lib/errors';
 
 export default function LoginPage() {
   const { user, checked, login, loginWithPassword, registerAccount } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
   const [method, setMethod] = useState('wallet'); // wallet | password
   const [mode, setMode] = useState('login'); // login | register
@@ -40,7 +40,7 @@ export default function LoginPage() {
       await login();
       // user state flips → the <Navigate> above takes over.
     } catch (err) {
-      setError(err?.response?.data?.detail || err?.message || 'Sign-in failed');
+      setError(toUserMessage(err, 'Sign-in failed. Please try again.'));
       setBusy(false);
     }
   };
@@ -52,7 +52,7 @@ export default function LoginPage() {
     try {
       await loginWithPassword(form.username.trim(), form.password);
     } catch (err) {
-      setError(err?.response?.data?.detail || 'Sign-in failed');
+      setError(toUserMessage(err, 'Sign-in failed. Please try again.'));
       setBusy(false);
     }
   };
@@ -68,7 +68,7 @@ export default function LoginPage() {
     try {
       await registerAccount(form.username.trim(), form.password, form.email.trim());
     } catch (err) {
-      setError(err?.response?.data?.detail || 'Could not create the account.');
+      setError(toUserMessage(err, 'Could not create the account. Please try again.'));
       setBusy(false);
     }
   };

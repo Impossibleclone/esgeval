@@ -8,7 +8,7 @@ import {
   UploadCloud, ClipboardCheck, ShieldCheck, UserCheck, ArrowRight,
   LayoutDashboard, FileSearch, CheckCircle2, Lock, Activity,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authContext';
 import { api } from '../lib/auth';
 import { PageHeader, ShortAddress, StatCard } from '../components/ui';
 

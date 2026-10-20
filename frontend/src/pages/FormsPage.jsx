@@ -4,10 +4,12 @@ import {
   ClipboardCheck, Cloud, AlertCircle, Loader2, ArrowRight, Lock,
   FileText, Calculator, ShieldCheck, Sparkles, Layers,
 } from 'lucide-react';
-import { PageHeader, ScoreRing, scoreTone } from '../components/ui';
+import { PageHeader, ScoreRing } from '../components/ui';
+import { scoreTone } from '../lib/score';
 import { PILLAR_META, kpiMeta, kpiGroups, ALL_KEYS } from '../data/kpis';
 import { api } from '../lib/auth';
-import { useAuth } from '../context/AuthContext';
+import { toUserMessage } from '../lib/errors';
+import { useAuth } from '../context/authContext';
 
 const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs';
 
@@ -27,6 +29,7 @@ export default function FormsPage() {
   const [metrics, setMetrics] = useState(EMPTY_METRICS);
   const [status, setStatus] = useState('idle');
   const [result, setResult] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
 
   const setMetric = (key, value) => setMetrics((prev) => ({ ...prev, [key]: value }));
 
@@ -55,6 +58,7 @@ export default function FormsPage() {
     try {
       setStatus('submitting');
       setResult(null);
+      setErrorMsg('');
       // The api instance attaches the MetaMask session token (Bearer).
       const response = await api.post(
         '/submit_form',
@@ -67,6 +71,7 @@ export default function FormsPage() {
       setPeriod('');
     } catch (error) {
       console.error(error);
+      setErrorMsg(toUserMessage(error, 'Submission failed. Please check the values and try again.'));
       setStatus('error');
     }
   };
@@ -211,7 +216,7 @@ export default function FormsPage() {
               <div>
                 <p className="text-sm font-semibold text-red-800">Submission failed</p>
                 <p className="mt-0.5 text-sm text-red-600">
-                  Check every metric is a non-negative number (percentages between 0–100%) and try again.
+                  {errorMsg || 'Check every metric is a non-negative number (percentages between 0–100%) and try again.'}
                 </p>
               </div>
             </div>

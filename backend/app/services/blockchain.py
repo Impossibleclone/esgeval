@@ -13,6 +13,7 @@ from fastapi import HTTPException
 
 from app.config import settings
 from app.models import ESGReport
+from app.services.safe_errors import sanitize_detail, upstream_failure
 
 CONTRACT_ABI_PATH = Path(__file__).resolve().parent.parent / "contracts" / "esg_registry_abi.json"
 
@@ -122,14 +123,24 @@ def commit_report_to_chain(
                 revert_reason = str(revert_err)
             raise HTTPException(
                 status_code=502,
-                detail=f"Chain commit reverted (gasUsed={receipt['gasUsed']}): {revert_reason}",
+                detail=sanitize_detail(
+                    f"Chain commit reverted (gasUsed={receipt['gasUsed']}): {revert_reason}"
+                ),
             )
         return w3.to_hex(tx_hash)
     except HTTPException:
         raise
     except Exception as exc:
-        print(f"Chain commit failed: {exc}")
-        raise HTTPException(status_code=502, detail=f"Chain commit failed: {exc}")
+        # The raw exception usually embeds the Alchemy RPC URL — which *is* the
+        # API key. Log it (redacted) and answer with a clean, actionable 502.
+        raise upstream_failure(
+            "Chain commit",
+            exc,
+            public=(
+                "Chain commit failed. Check the Alchemy RPC URL, the deployed "
+                "contract address and the gas wallet configuration."
+            ),
+        )
 
 
 def read_onchain_history(company_id: str) -> list | None:
@@ -161,5 +172,6 @@ def read_onchain_history(company_id: str) -> list | None:
             for r in raw
         ]
     except Exception as exc:
-        print(f"On-chain read failed, falling back to DB: {exc}")
+        # Sanitized: a web3 failure embeds the RPC URL, which holds the key.
+        print(f"On-chain read failed, falling back to DB: {sanitize_detail(exc)}")
         return None

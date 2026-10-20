@@ -8,13 +8,14 @@
 //
 // Admins manage everything; auditors get a read-only view of the wallet tabs.
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   UserCheck, ShieldCheck, Crown, Trash2, Plus, Loader2, ShieldAlert, Inbox, Link2, Lock, KeyRound,
   UserRound, RotateCcw, UserX, UserCheck2, Info, Wallet,
 } from 'lucide-react';
 import { api } from '../lib/auth';
-import { useAuth } from '../context/AuthContext';
+import { toUserMessage } from '../lib/errors';
+import { useAuth } from '../context/authContext';
 import { PageHeader, ShortAddress } from '../components/ui';
 
 const DEFAULT_ETHERSCAN = 'https://amoy.polygonscan.com/address';
@@ -36,27 +37,49 @@ export default function UsersRolesPage() {
   const [error, setError] = useState(null);
   const [message, setMessage] = useState(null);
 
-  const load = async () => {
-    setStatus('loading');
-    setError(null);
+  // Pure fetch (no state changes) so the mount effect never sets state
+  // synchronously.
+  const fetchAll = useCallback(async () => {
+    const [a, m] = await Promise.all([api.get('/auditors'), api.get('/admins')]);
+    const accounts = user?.isAdmin ? (await api.get('/users')).data.users || [] : [];
+    return {
+      auditors: a.data.auditors || [],
+      admins: m.data.admins || [],
+      accounts,
+    };
+  }, [user]);
+
+  const load = useCallback(async () => {
     try {
-      const [a, m] = await Promise.all([api.get('/auditors'), api.get('/admins')]);
-      setAuditors(a.data.auditors || []);
-      setAdmins(m.data.admins || []);
-      // Account management is admin-only (auditors get a read-only view).
-      if (user?.isAdmin) {
-        const u = await api.get('/users');
-        setAccounts(u.data.users || []);
-      }
+      setStatus('loading');
+      const { auditors, admins, accounts } = await fetchAll();
+      setAuditors(auditors);
+      setAdmins(admins);
+      setAccounts(accounts);
       setStatus('ready');
     } catch {
       setStatus('error');
     }
-  };
+  }, [fetchAll]);
 
   useEffect(() => {
-    if (user?.isAdmin || user?.isAuditor) load();
-  }, [user]);
+    if (!user?.isAdmin && !user?.isAuditor) return undefined;
+    let cancelled = false;
+    fetchAll()
+      .then(({ auditors, admins, accounts }) => {
+        if (cancelled) return;
+        setAuditors(auditors);
+        setAdmins(admins);
+        setAccounts(accounts);
+        setStatus('ready');
+      })
+      .catch(() => {
+        if (!cancelled) setStatus('error');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchAll, user?.isAdmin, user?.isAuditor]);
 
   if (!user) {
     return (
@@ -87,7 +110,7 @@ export default function UsersRolesPage() {
       setMessage(data.message);
       await load();
     } catch (err) {
-      setError(err?.response?.data?.detail || `Could not add ${kind.slice(0, -1)}.`);
+      setError(toUserMessage(err, `Could not add ${kind.slice(0, -1)}.`));
     }
   };
 
@@ -100,7 +123,7 @@ export default function UsersRolesPage() {
       setMessage(data.message);
       await load();
     } catch (err) {
-      setError(err?.response?.data?.detail || `Could not remove ${kind.slice(0, -1)}.`);
+      setError(toUserMessage(err, `Could not remove ${kind.slice(0, -1)}.`));
     }
   };
 
@@ -140,7 +163,6 @@ export default function UsersRolesPage() {
 
       {tab === 'auditors' ? (
         <AllowlistPanel
-          kind="auditors"
           canManage={canManage}
           loading={status === 'loading'}
           rows={auditors}
@@ -181,7 +203,7 @@ export default function UsersRolesPage() {
   );
 }
 
-function AllowlistPanel({ kind, canManage, loading, rows, onAdd, onRemove, addPlaceholder, labelPlaceholder, emptyText, addCopy, icon, iconClass, rowMetaHint }) {
+function AllowlistPanel({ canManage, loading, rows, onAdd, onRemove, addPlaceholder, labelPlaceholder, emptyText, addCopy, icon, iconClass, rowMetaHint }) {
   const [address, setAddress] = useState('');
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(false);
@@ -201,7 +223,7 @@ function AllowlistPanel({ kind, canManage, loading, rows, onAdd, onRemove, addPl
         setAddress('');
         setLabel('');
       })
-      .catch((err) => setLocalError(err?.response?.data?.detail || 'Could not add.'))
+      .catch((err) => setLocalError(toUserMessage(err, 'Could not add.')))
       .finally(() => setBusy(false));
   };
 
@@ -247,7 +269,7 @@ function AdminPanel({ canManage, loading, rows, onAdd, onRemove }) {
     setLocalError(null);
     onAdd(trimmed)
       .then(() => setAddress(''))
-      .catch((err) => setLocalError(err?.response?.data?.detail || 'Could not add.'))
+      .catch((err) => setLocalError(toUserMessage(err, 'Could not add.')))
       .finally(() => setBusy(false));
   };
 
@@ -444,7 +466,7 @@ function AccountsPanel({ accounts, loading, canManage, onChanged }) {
       setForm({ username: '', email: '', password: '', role: 'participant' });
       await onChanged();
     } catch (err) {
-      setLocalError(err?.response?.data?.detail || 'Could not create the account.');
+      setLocalError(toUserMessage(err, 'Could not create the account.'));
     } finally {
       setBusy(false);
     }
@@ -458,7 +480,7 @@ function AccountsPanel({ accounts, loading, canManage, onChanged }) {
       setLocalMessage(data.message);
       await onChanged();
     } catch (err) {
-      setLocalError(err?.response?.data?.detail || 'Could not change the role.');
+      setLocalError(toUserMessage(err, 'Could not change the role.'));
     }
   };
 
@@ -470,7 +492,7 @@ function AccountsPanel({ accounts, loading, canManage, onChanged }) {
       setLocalMessage(data.message);
       await onChanged();
     } catch (err) {
-      setLocalError(err?.response?.data?.detail || 'Could not update the account.');
+      setLocalError(toUserMessage(err, 'Could not update the account.'));
     }
   };
 
@@ -484,7 +506,7 @@ function AccountsPanel({ accounts, loading, canManage, onChanged }) {
       setLocalMessage(data.message);
       await onChanged();
     } catch (err) {
-      setLocalError(err?.response?.data?.detail || 'Could not reset the password.');
+      setLocalError(toUserMessage(err, 'Could not reset the password.'));
     }
   };
 

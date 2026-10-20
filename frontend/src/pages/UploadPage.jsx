@@ -4,10 +4,12 @@ import {
   FileUp, Cloud, AlertCircle, Loader2, ArrowRight, Lock,
   Sparkles, ChartBar, Fingerprint, Database, Layers,
 } from 'lucide-react';
-import { PageHeader, ScoreRing, scoreTone } from '../components/ui';
+import { PageHeader, ScoreRing } from '../components/ui';
+import { scoreTone } from '../lib/score';
 import { kpiGroups, kpiMeta, iconCls, PILLAR_META } from '../data/kpis';
 import { api } from '../lib/auth';
-import { useAuth } from '../context/AuthContext';
+import { toUserMessage } from '../lib/errors';
+import { useAuth } from '../context/authContext';
 
 const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs';
 
@@ -25,6 +27,7 @@ export default function UploadPage() {
   const [companyId, setCompanyId] = useState('');
   const [status, setStatus] = useState('idle');
   const [result, setResult] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
   const [dragActive, setDragActive] = useState(false);
 
   const handleDrag = (e) => {
@@ -45,6 +48,7 @@ export default function UploadPage() {
     e.preventDefault();
     if (!file || !companyId) return;
     if (!user) {
+      setErrorMsg('Sign in first — your session identifies who submitted the report.');
       setStatus('error');
       return;
     }
@@ -56,6 +60,7 @@ export default function UploadPage() {
     try {
       setStatus('uploading');
       setResult(null);
+      setErrorMsg('');
       // The api instance attaches the MetaMask session token (Bearer).
       const response = await api.post('/report', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
@@ -65,6 +70,12 @@ export default function UploadPage() {
       setFile(null);
     } catch (error) {
       console.error(error);
+      setErrorMsg(
+        toUserMessage(
+          error,
+          'Processing failed. Check the backend logs and ensure the Groq & Pinata API keys are configured.',
+        ),
+      );
       setStatus('error');
     }
   };
@@ -192,7 +203,7 @@ export default function UploadPage() {
               <div>
                 <p className="text-sm font-semibold text-red-800">Processing failed</p>
                 <p className="mt-0.5 text-sm text-red-600">
-                  Check the backend logs and ensure the Groq & Pinata API keys are configured in backend/.env.
+                  {errorMsg || 'Check the backend logs and ensure the Groq & Pinata API keys are configured in backend/.env.'}
                 </p>
               </div>
             </div>

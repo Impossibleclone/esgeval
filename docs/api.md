@@ -6,6 +6,15 @@ Base URL: `http://localhost:8000`. All routes are under the FastAPI app in
 
 ## System
 
+Errors follow one contract, so the frontend can always render something a
+human can read:
+
+| Situation | Response |
+|---|---|
+| Validation error (422) | `{"detail": "count: Input should be a valid integer"}` — one readable sentence, not FastAPI's object list |
+| Unhandled server error (500) | `{"detail": "Internal server error. The failure was logged server-side."}` — the traceback is logged, never returned |
+| Upstream provider failure (502) | a clean, actionable message (e.g. "Chain commit failed. Check the Alchemy RPC URL…"); the provider's own body, and any URL (which carries the API key), is redacted before it is logged or returned |
+
 ### `GET /health`
 
 Current capability flags.
