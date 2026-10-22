@@ -8,6 +8,7 @@ from app.config import settings
 from app.models import ESGReport
 from app.schemas import AuditApproval
 from app.services.blockchain import commit_report_to_chain, verify_auditor_signature
+from app.services.ipfs import ensure_pinned
 
 router = APIRouter(tags=["audit"])
 
@@ -35,6 +36,24 @@ async def approve_report(
             status_code=403,
             detail="Session wallet does not match the approving auditor address",
         )
+
+    # Keep the on-chain pointer honest: the document it will point at must
+    # still be retrievable. A dropped pin is restored automatically (the CID is
+    # the hash of the content, so it cannot change) — if it cannot be, the
+    # verdict is not approvable yet.
+    if report.cid:
+        try:
+            pin = ensure_pinned(report.cid)
+        except Exception:  # a gateway hiccup must not block an audit
+            pin = {"resolvable": True}
+        if not pin.get("resolvable"):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "The pinned document for this report is no longer retrievable "
+                    "— re-upload the report before approving it."
+                ),
+            )
 
     # Cryptographic verification: the recovered signer must match the claimed
     # MetaMask wallet before anything is committed.

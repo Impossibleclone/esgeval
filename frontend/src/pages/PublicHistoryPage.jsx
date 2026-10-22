@@ -14,15 +14,20 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import {
   Search, Globe, ShieldCheck, ExternalLink, FileText, Loader2, ScanSearch, Landmark,
+  CheckCircle2, AlertTriangle, RotateCcw,
 } from 'lucide-react';
 import { PageHeader, ShortAddress, OnChainBadge } from '../components/ui';
 import { scoreTone } from '../lib/score';
 import { ipfsUrl } from '../lib/ipfs';
+import { api } from '../lib/auth';
+import { toUserMessage } from '../lib/errors';
+import { useAuth } from '../context/authContext';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const AMOY_EXPLORER = 'https://amoy.polygonscan.com';
 
 export default function PublicHistoryPage() {
+  const { user } = useAuth();
   const [search, setSearch] = useState('');
   const [result, setResult] = useState(null);
   const [index, setIndex] = useState(null);
@@ -156,6 +161,7 @@ export default function PublicHistoryPage() {
                             {record.cid}
                             <ExternalLink className="h-3 w-3 shrink-0" />
                           </a>
+                          <PinStatus cid={record.cid} canManage={user?.isAdmin} />
                         </div>
                         {record.tx_hash && (
                           <div>
@@ -274,4 +280,80 @@ export default function PublicHistoryPage() {
 
 function InboxIcon() {
   return <ScanSearch className="mb-3 h-8 w-8 text-slate-300" />;
+}
+
+/**
+ * Is the document behind this CID still retrievable from IPFS?
+ *
+ * A pin can be dropped (deleted in the provider's dashboard, or expired by a
+ * policy) while the verdict pointing at it stays on-chain. Because a CID is
+ * the hash of the content, re-pinning returns the *same* CID — so the
+ * on-chain pointer survives, and an admin can restore it in one click.
+ */
+function PinStatus({ cid, canManage }) {
+  const [state, setState] = useState({ loading: true, resolvable: null, size: null });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let mounted = true;
+    api
+      .get(`/ipfs/${encodeURIComponent(cid)}/status`)
+      .then((res) => mounted && setState({ loading: false, ...res.data }))
+      .catch(() => mounted && setState({ loading: false, resolvable: null }));
+    return () => {
+      mounted = false;
+    };
+  }, [cid]);
+
+  const repin = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(`/ipfs/${encodeURIComponent(cid)}/repin`);
+      const res = await api.get(`/ipfs/${encodeURIComponent(cid)}/status`);
+      setState({ loading: false, ...res.data, restored: true });
+    } catch (err) {
+      setError(toUserMessage(err, 'Could not re-pin the document.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (state.loading || state.resolvable === null) return null;
+
+  if (state.resolvable) {
+    return (
+      <p className="mt-1 flex items-center gap-1 text-[10px] font-medium text-emerald-600">
+        <CheckCircle2 className="h-3 w-3" />
+        IPFS: retrievable{state.size ? ` · ${formatBytes(state.size)}` : ''}
+        {state.restored && <span className="text-slate-400">· re-pinned</span>}
+      </p>
+    );
+  }
+
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] font-medium text-amber-600">
+      <AlertTriangle className="h-3 w-3" />
+      IPFS: not retrievable
+      {canManage && (
+        <button
+          onClick={repin}
+          disabled={busy}
+          className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-60"
+        >
+          {busy ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <RotateCcw className="h-2.5 w-2.5" />}
+          Re-pin
+        </button>
+      )}
+      {error && <span className="text-red-500">{error}</span>}
+    </p>
+  );
+}
+
+function formatBytes(bytes) {
+  if (!bytes && bytes !== 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

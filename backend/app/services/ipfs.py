@@ -1,4 +1,17 @@
-"""Phase 1 — pinning report PDFs to IPFS via Pinata."""
+"""Phase 1 — pinning report PDFs to IPFS via Pinata.
+
+Beyond pinning, this module knows how to *check* a pin and *restore* it:
+
+    pin_to_pinata(bytes, name)  → pin, return the CID
+    pin_status(cid)              → is the document still retrievable?
+    repin(cid)                   → fetch it back and re-pin it (same CID)
+
+The restore path matters because a pin can be dropped (deleted in the
+provider's dashboard, or an account policy can expire it) while the verdict
+that points at it stays on-chain. Since a CID *is* the hash of the content,
+re-pinning the same bytes returns the same CID — so the on-chain pointer
+stays valid and the document is managed by the account again.
+"""
 
 import datetime
 import json
@@ -8,6 +21,9 @@ from fastapi import HTTPException
 
 from app.config import settings
 from app.services.safe_errors import upstream_failure
+
+#: How long to wait for the gateway when checking a pin.
+GATEWAY_TIMEOUT = 30
 
 
 def pin_to_pinata(file_bytes: bytes, filename: str) -> str:
@@ -43,6 +59,91 @@ def pin_to_pinata(file_bytes: bytes, filename: str) -> str:
         ),
         status_code=502,
     )
+
+
+# ---------------------------------------------------------------------------
+# Checking and restoring a pin
+# ---------------------------------------------------------------------------
+
+def _gateway_url(cid: str) -> str:
+    return f"{settings.pinata_gateway_url}/{cid}"
+
+
+def fetch_from_gateway(cid: str) -> bytes | None:
+    """Fetch the content behind a CID from the gateway (None if unavailable)."""
+    try:
+        response = requests.get(_gateway_url(cid), timeout=GATEWAY_TIMEOUT)
+    except requests.RequestException:
+        return None
+    if response.status_code != 200 or not response.content:
+        return None
+    return response.content
+
+
+def pin_status(cid: str) -> dict:
+    """Is the document behind this CID still retrievable?
+
+    ``resolvable`` is the important one: it answers "can a third party fetch
+    the document the chain points at?". ``size`` comes back with it.
+    """
+    if not cid:
+        return {"cid": cid, "resolvable": False, "size": None, "gateway_url": None}
+    try:
+        response = requests.head(
+            _gateway_url(cid), timeout=GATEWAY_TIMEOUT, allow_redirects=True
+        )
+        size = response.headers.get("Content-Length")
+        return {
+            "cid": cid,
+            "resolvable": response.status_code == 200,
+            "size": int(size) if size and size.isdigit() else None,
+            "gateway_url": _gateway_url(cid),
+        }
+    except requests.RequestException:
+        return {
+            "cid": cid,
+            "resolvable": False,
+            "size": None,
+            "gateway_url": _gateway_url(cid),
+        }
+
+
+def repin(cid: str) -> dict:
+    """Re-pin the content behind a CID so the account manages it again.
+
+    The content is fetched from the gateway and pinned again. Because a CID
+    is the hash of the bytes, the returned CID must be identical — which is
+    exactly the property that lets an on-chain pointer survive a dropped pin.
+    """
+    if not cid:
+        raise ValueError("A CID is required.")
+    content = fetch_from_gateway(cid)
+    if content is None:
+        return {"cid": cid, "restored": False, "reason": "The content is no longer retrievable from the gateway."}
+
+    new_cid = pin_to_pinata(content, f"{cid}.report")
+    if new_cid != cid:
+        return {
+            "cid": cid,
+            "restored": False,
+            "reason": f"Re-pinning produced a different CID ({new_cid}) — the content changed.",
+        }
+    return {"cid": cid, "restored": True, "size": len(content)}
+
+
+def ensure_pinned(cid: str) -> dict:
+    """Make sure a CID is still resolvable; restore it if it is not.
+
+    Called before a verdict is committed on-chain, so the pointer the chain
+    stores always refers to a document somebody can actually fetch.
+    """
+    status = pin_status(cid)
+    if status["resolvable"]:
+        return {**status, "restored": False}
+    restored = repin(cid)
+    if restored.get("restored"):
+        return {**pin_status(cid), "restored": True}
+    return {**status, "restored": False, "reason": restored.get("reason")}
 
 
 def pin_json_payload(payload: dict, filename: str, with_timestamp: bool = True) -> str:

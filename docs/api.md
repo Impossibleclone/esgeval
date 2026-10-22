@@ -202,6 +202,17 @@ Redirects (307) to the configured IPFS gateway for a pinned CID, so a CID
 anywhere in the app is one click away and the gateway URL lives in exactly one
 place (the backend config, `PINATA_GATEWAY_URL`).
 
+### `GET /ipfs/{cid}/status` · `POST /ipfs/{cid}/repin`
+
+Pin health. A pin can be dropped (deleted in the provider's dashboard, or
+expired by a policy) while the verdict pointing at it stays on-chain — because
+a CID **is** the hash of the content, re-pinning the same bytes returns the
+*same* CID, so the on-chain pointer survives.
+
+- `GET …/status` → `{ cid, resolvable, size, gateway_url }`
+- `POST …/repin` (admin) → fetches the content back from the gateway and
+  re-pins it; 409 if the content is gone or the CID no longer matches.
+
 ### `GET /auditors` · `POST /auditors` · `DELETE /auditors/{address}`
 
 - `GET` — allowlisted oracles (auditor/admin). Returns

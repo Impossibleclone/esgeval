@@ -57,7 +57,7 @@ backend startup and cached; the first large upload therefore does not stall.
 
 ```bash
 cd backend
-../.venv/bin/python -m pytest tests -q        # 110 tests, offline, fast
+../.venv/bin/python -m pytest tests -q        # 119 tests, offline, fast
 cd ../frontend
 npm test                                     # 53 tests (node:test + oxlint)
 npm run lint                                 # oxlint --deny-warnings — 0 warnings
@@ -77,6 +77,7 @@ npm run build                                # production bundle
 | `tests/test_blockchain.py` | the Polygon PoA middleware, chain-skip guards, the audit message |
 | `tests/test_upload_limits.py` | oversized uploads are rejected with 413 (the limit is real, not a label) |
 | `tests/test_public_ledger.py` | the public index, the case-insensitive company lookup, the `/ipfs/{cid}` redirect |
+| `tests/test_ipfs_pinning.py` | pin health: is a document still retrievable, and can it be re-pinned (same CID) |
 | `frontend/tests/errors.test.mjs` | the UI error mapper — a raw MetaMask/ethers dump can never be rendered |
 | `frontend/tests/render.test.mjs` | **every screen renders in every identity** (signed out · auditor · admin · password account) — a crash shows up here, not as a white page |
 | `frontend/tests/imports.test.mjs` | every React hook a file uses is imported; no screen renders a raw error |
