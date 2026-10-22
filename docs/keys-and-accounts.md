@@ -175,6 +175,8 @@ touching the file.
 
 | Key | Where to get it | What it adds |
 |---|---|---|
+| `PINATA_GATEWAY_URL` | — (default `https://gateway.pinata.cloud/ipfs`) | Which gateway serves pinned files. The app redirects `/ipfs/{cid}` here, so switching gateways is a one-line change |
+| `PINATA_PUBLIC_PIN` | — (default `true`) | `true` = the CID is offered on the public IPFS network (any gateway can fetch it). `false` = Pinata's private network only — use it if a report must stay confidential |
 | `POLYGONSCAN_API_KEY` | <https://polygonscan.com/apis> → create API key | Contract source verification on Polygonscan |
 | `SMTP_*` / Resend / SendGrid | provider console | e-mail notifications on approval |
 | `INFURA_RPC_URL` / `QUICKNODE_*` | provider console | RPC redundancy if Alchemy rate-limits |

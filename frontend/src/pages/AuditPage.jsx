@@ -8,8 +8,7 @@ import { kpiMeta, kpiGroups } from '../data/kpis';
 import { api, connectSigner } from '../lib/auth';
 import { toUserMessage } from '../lib/errors';
 import { useAuth } from '../context/authContext';
-
-const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs';
+import { ipfsUrl } from '../lib/ipfs';
 
 function MetricRow({ label, value, unit }) {
   return (
@@ -91,7 +90,7 @@ function ReportRow({ report, onApprove, signingId }) {
         <td className="px-6 py-4">
           {report.cid ? (
             <a
-              href={`${PINATA_GATEWAY}/${report.cid}`}
+              href={ipfsUrl(report.cid)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-mono text-xs text-emerald-700 hover:text-emerald-600"

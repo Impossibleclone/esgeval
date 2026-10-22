@@ -22,7 +22,14 @@ def pin_to_pinata(file_bytes: bytes, filename: str) -> str:
         "pinata_api_key": settings.pinata_api_key,
         "pinata_secret_api_key": settings.pinata_secret_api_key,
     }
-    response = requests.post(url, files={"file": (filename, file_bytes)}, headers=headers)
+    # `isPublic` decides whether the CID is offered on the *public* IPFS
+    # network (fetchable from any gateway) or stays on Pinata's private
+    # network (only Pinata's own gateway can serve it). Public is what makes
+    # "anyone can independently fetch the document behind this CID" true.
+    data = {"isPublic": "true" if settings.pinata_public_pin else "false"}
+    response = requests.post(
+        url, files={"file": (filename, file_bytes)}, data=data, headers=headers
+    )
     if response.status_code == 200:
         return response.json()["IpfsHash"]
     # The upstream body is logged, never returned — it can carry provider

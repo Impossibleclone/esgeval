@@ -11,8 +11,7 @@ import { api } from '../lib/auth';
 import { toUserMessage } from '../lib/errors';
 import { useAuth } from '../context/authContext';
 import { MAX_UPLOAD_MB } from '../lib/limits';
-
-const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs';
+import { ipfsUrl } from '../lib/ipfs';
 
 const PIPELINE = [
   { icon: Cloud, title: 'Pin to IPFS', desc: 'The report PDF is content-addressed and pinned via Pinata to a permanent IPFS CID.' },
@@ -292,7 +291,7 @@ export default function UploadPage() {
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-xs text-slate-500">#{result.report_id}</span>
                     <a
-                      href={`${PINATA_GATEWAY}/${result.cid}`}
+                      href={ipfsUrl(result.cid)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex max-w-full items-center gap-1 truncate rounded-lg bg-slate-50 px-2 py-1 font-mono text-xs text-emerald-700 ring-1 ring-inset ring-slate-200 transition-colors hover:text-emerald-600"

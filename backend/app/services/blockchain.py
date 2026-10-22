@@ -148,6 +148,18 @@ def commit_report_to_chain(
     except HTTPException:
         raise
     except Exception as exc:
+        # The contract refuses to log the same CID twice. That is correct
+        # behaviour (one document = one verdict) but it looks like a random
+        # failure, so it gets its own message.
+        if "already logged" in str(exc).lower():
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "This exact file was already verified on-chain — each report "
+                    "can only be logged once. Upload a new version of the report, "
+                    "or open the existing record in the public ledger."
+                ),
+            ) from exc
         # The raw exception usually embeds the Alchemy RPC URL — which *is* the
         # API key. Log it (redacted) and answer with a clean, actionable 502.
         raise upstream_failure(

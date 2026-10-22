@@ -34,6 +34,16 @@ class Settings:
         # --- Phase 1: IPFS / Pinata ---
         self.pinata_api_key: str = os.getenv("PINATA_API_KEY", "")
         self.pinata_secret_api_key: str = os.getenv("PINATA_SECRET_API_KEY", "")
+        # Gateway used to serve pinned files. Exposed via /ipfs/{cid} so the
+        # frontend never hardcodes a gateway.
+        self.pinata_gateway_url: str = os.getenv(
+            "PINATA_GATEWAY_URL", "https://gateway.pinata.cloud/ipfs"
+        ).rstrip("/")
+        # Pin publicly (offered on the public IPFS network, fetchable from any
+        # gateway). False = Pinata's private network only.
+        self.pinata_public_pin: bool = os.getenv(
+            "PINATA_PUBLIC_PIN", "true"
+        ).strip().lower() in ("1", "true", "yes", "on")
 
         # --- Phase 2: Groq AI extraction ---
         self.groq_api_key: str = os.getenv("GROQ_API_KEY", "")

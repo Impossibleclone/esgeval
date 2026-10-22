@@ -10,8 +10,7 @@ import { PILLAR_META, kpiMeta, kpiGroups, ALL_KEYS } from '../data/kpis';
 import { api } from '../lib/auth';
 import { toUserMessage } from '../lib/errors';
 import { useAuth } from '../context/authContext';
-
-const PINATA_GATEWAY = 'https://gateway.pinata.cloud/ipfs';
+import { ipfsUrl } from '../lib/ipfs';
 
 const STEPS = [
   { icon: FileText, title: 'Structured entry', desc: 'Enter the 39 ESG KPIs directly in the form — no PDF, no large IT system needed. Built for SMEs.' },
@@ -290,7 +289,7 @@ export default function FormsPage() {
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-xs text-slate-500">#{result.report_id}</span>
                     <a
-                      href={`${PINATA_GATEWAY}/${result.cid}`}
+                      href={ipfsUrl(result.cid)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex max-w-full items-center gap-1 truncate rounded-lg bg-slate-50 px-2 py-1 font-mono text-xs text-emerald-700 ring-1 ring-inset ring-slate-200 transition-colors hover:text-emerald-600"

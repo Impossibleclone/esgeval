@@ -14,6 +14,7 @@ human can read:
 | Validation error (422) | `{"detail": "count: Input should be a valid integer"}` — one readable sentence, not FastAPI's object list |
 | Unhandled server error (500) | `{"detail": "Internal server error. The failure was logged server-side."}` — the traceback is logged, never returned |
 | Report too large (413) | `{"detail": "That report is 51.0 MB — the limit is 50 MB. Split it or compress it and try again."}` — enforced by `MAX_UPLOAD_MB` (default 50) |
+| Same file approved twice (409) | `{"detail": "This exact file was already verified on-chain — each report can only be logged once. Upload a new version of the report, or open the existing record in the public ledger."}` — the contract rejects a duplicate CID |
 | Upstream provider failure (502) | a clean, actionable message (e.g. "Chain commit failed. Check the Alchemy RPC URL…"); the provider's own body, and any URL (which carries the API key), is redacted before it is logged or returned |
 
 ### `GET /health`
@@ -146,6 +147,60 @@ Account administration.
   when the change would demote or deactivate the **last** administrator.
 - `POST /users/{id}/password` — **admin only**. Body `{ "new_password": "…" }`.
   Also clears any lockout.
+
+### `GET /history`
+
+The **public index** of verified records, newest first. Anyone can browse what
+has been published without already knowing a company id.
+
+```json
+{
+  "count": 2,
+  "limit": 25,
+  "records": [
+    {
+      "company_id": "SAMPLE-COMPANY",
+      "cid": "QmZNZvNmBx6Wcq…",
+      "provisional_score": 67,
+      "auditor_address": "0x98d825e5…",
+      "tx_hash": "0x865b3d6a…9d20",
+      "contract_address": "0x273e78A5…c1358",
+      "timestamp": "2026-10-22T10:33:18",
+      "source": "pdf",
+      "onchain": true
+    }
+  ]
+}
+```
+
+`limit` defaults to 25 (max 200). The index itself comes from the database —
+the contract stores history per company and has no "list everything" view —
+but every row carries its transaction hash, so each entry is independently
+verifiable on-chain.
+
+### `GET /history/{company_id}`
+
+Every verified record for one company. The lookup is **case-insensitive**: the
+id is resolved against the database first and the canonical spelling is what
+the chain is queried with (the contract keys its history by exact string).
+
+```json
+{
+  "company_id": "SAMPLE-COMPANY",
+  "queried_as": "sample-company",
+  "source": "blockchain",
+  "records": [ … ]
+}
+```
+
+`source` is `blockchain` when the contract was read, `database` when the
+service fell back to the verified rows.
+
+### `GET /ipfs/{cid}`
+
+Redirects (307) to the configured IPFS gateway for a pinned CID, so a CID
+anywhere in the app is one click away and the gateway URL lives in exactly one
+place (the backend config, `PINATA_GATEWAY_URL`).
 
 ### `GET /auditors` · `POST /auditors` · `DELETE /auditors/{address}`
 
