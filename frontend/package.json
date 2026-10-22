@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
-    "lint": "oxlint",
-    "test": "node --test tests/",
+    "lint": "oxlint --deny-warnings",
+    "test": "node --test tests/ && npm run lint",
     "preview": "vite preview"
   },
   "dependencies": {

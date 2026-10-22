@@ -54,22 +54,78 @@ const SCREENS = [
   '/src/pages/PublicHistoryPage.jsx',
 ];
 
-for (const screen of SCREENS) {
-  test(`${screen} renders without throwing`, async () => {
-    const mod = await vite.ssrLoadModule(screen);
-    const Component = mod.default;
-    assert.equal(typeof Component, 'function', 'screen has no default export');
+// The same screen behaves differently per role, and a crash can hide in a
+// branch only an auditor (or admin) ever reaches. Every screen is therefore
+// rendered in each role, not just signed out.
+const IDENTITIES = [
+  ['signed out', null],
+  [
+    'auditor',
+    {
+      wallet: '0x98d825e579045686f2c2238a515c4919a0035b7e',
+      username: null,
+      authType: 'wallet',
+      role: 'auditor',
+      isAuditor: true,
+      isAdmin: false,
+      canSign: true,
+    },
+  ],
+  [
+    'admin',
+    {
+      wallet: '0xebcabe332dc20c87748d5adcbfd9a099770a3cce',
+      username: null,
+      authType: 'wallet',
+      role: 'admin',
+      isAuditor: true,
+      isAdmin: true,
+      canSign: true,
+    },
+  ],
+  [
+    'password participant',
+    {
+      wallet: null,
+      username: 'alice',
+      authType: 'password',
+      role: 'participant',
+      isAuditor: false,
+      isAdmin: false,
+      canSign: false,
+    },
+  ],
+];
 
-    const { AuthProvider } = await vite.ssrLoadModule('/src/context/AuthContext.jsx');
-    const html = renderToString(
-      createElement(
-        AuthProvider,
-        null,
-        createElement(MemoryRouter, null, createElement(Component)),
-      ),
-    );
-    assert.ok(html.length > 0, 'rendered empty output');
-  });
+for (const screen of SCREENS) {
+  for (const [label, user] of IDENTITIES) {
+    test(`${screen} renders as ${label}`, async () => {
+      const mod = await vite.ssrLoadModule(screen);
+      const Component = mod.default;
+      assert.equal(typeof Component, 'function', 'screen has no default export');
+
+      const { AuthContext } = await vite.ssrLoadModule('/src/context/authContext.js');
+      const value = {
+        user,
+        checked: true,
+        roleMeta: { label: user?.role, cls: '' },
+        login: async () => {},
+        loginWithPassword: async () => {},
+        registerAccount: async () => {},
+        logout: () => {},
+      };
+      const html = renderToString(
+        createElement(
+          AuthContext.Provider,
+          { value },
+          createElement(MemoryRouter, null, createElement(Component)),
+        ),
+      );
+      // The point of the test is "it does not throw". A signed-in LoginPage
+      // renders a redirect, which is empty output by design.
+      assert.equal(typeof html, 'string');
+    });
+  }
 }
 
 test('the error boundary shows a fallback instead of a blank page', async () => {

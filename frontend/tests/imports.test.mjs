@@ -78,3 +78,15 @@ test('no screen renders a raw error object', () => {
   }
   assert.deepEqual(problems, [], problems.join('\n'));
 });
+
+// Note: undefined-identifier detection is left to oxlint (eslint/no-undef),
+// which understands JSX and imports properly. `npm test` runs the linter too,
+// so a constant that is used but never defined fails the test command.
+
+
+
+// Ambient identifiers that are legitimately not imported.
+const KNOWN_GLOBALS = new Set([
+  'JSON', 'URL', 'Date', 'Math', 'Object', 'Array', 'String', 'Number', 'Boolean',
+  'Error', 'Promise', 'Set', 'Map', 'RegExp', 'Symbol', 'BigInt', 'Infinity', 'NaN',
+]);

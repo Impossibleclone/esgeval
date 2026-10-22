@@ -59,8 +59,8 @@ backend startup and cached; the first large upload therefore does not stall.
 cd backend
 ../.venv/bin/python -m pytest tests -q        # 110 tests, offline, fast
 cd ../frontend
-npm test                                     # 23 tests (node:test, no deps)
-npm run lint                                 # oxlint — 0 warnings
+npm test                                     # 53 tests (node:test + oxlint)
+npm run lint                                 # oxlint --deny-warnings — 0 warnings
 npm run build                                # production bundle
 ```
 
@@ -78,8 +78,8 @@ npm run build                                # production bundle
 | `tests/test_upload_limits.py` | oversized uploads are rejected with 413 (the limit is real, not a label) |
 | `tests/test_public_ledger.py` | the public index, the case-insensitive company lookup, the `/ipfs/{cid}` redirect |
 | `frontend/tests/errors.test.mjs` | the UI error mapper — a raw MetaMask/ethers dump can never be rendered |
+| `frontend/tests/render.test.mjs` | **every screen renders in every identity** (signed out · auditor · admin · password account) — a crash shows up here, not as a white page |
 | `frontend/tests/imports.test.mjs` | every React hook a file uses is imported; no screen renders a raw error |
-| `frontend/tests/render.test.mjs` | **every screen renders** (server-side) — a crash shows up here, not as a white page |
 
 The RAG embedding model and LLM are **not** exercised by the suite; test them
 live via the sample reports below.
