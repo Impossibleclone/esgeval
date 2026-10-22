@@ -14,7 +14,8 @@ human can read:
 | Validation error (422) | `{"detail": "count: Input should be a valid integer"}` — one readable sentence, not FastAPI's object list |
 | Unhandled server error (500) | `{"detail": "Internal server error. The failure was logged server-side."}` — the traceback is logged, never returned |
 | Report too large (413) | `{"detail": "That report is 51.0 MB — the limit is 50 MB. Split it or compress it and try again."}` — enforced by `MAX_UPLOAD_MB` (default 50) |
-| Same file approved twice (409) | `{"detail": "This exact file was already verified on-chain — each report can only be logged once. Upload a new version of the report, or open the existing record in the public ledger."}` — the contract rejects a duplicate CID |
+| Same file approved twice (409) | `{"detail": "This exact document is already anchored on-chain (each CID can be logged once). Upload a revised version, or find the existing record in the public ledger."}` — checked before the auditor signs, and enforced again by the contract at commit |
+| Gas wallet underfunded (502) | `{"detail": "The oracle gas wallet 0x… is underfunded: this transaction needs at most N MATIC and the wallet holds M. Top it up on Polygon Amoy and retry."}` — the fee plan never sends a transaction the node will reject for insufficient funds |
 | Upstream provider failure (502) | a clean, actionable message (e.g. "Chain commit failed. Check the Alchemy RPC URL…"); the provider's own body, and any URL (which carries the API key), is redacted before it is logged or returned |
 
 ### `GET /health`
@@ -52,9 +53,11 @@ Current capability flags.
 
 ## Authentication & RBAC (Phase 6)
 
-See [auth.md](auth.md) for the full model. Public GET endpoints stay
-anonymous; mutating endpoints require a Bearer JWT minted by `/auth/verify`
-(wallet) or `/auth/login` (username + password).
+See [auth.md](auth.md) for the full model. Mutating endpoints require a Bearer
+JWT minted by `/auth/verify` (wallet) or `/auth/login` (username + password).
+The verified public ledger (`/history`) stays anonymous; **unverified company
+data does not** — `/reports` and `/report/{id}` require a session, and
+participants only see their own submissions.
 
 ### `POST /auth/nonce`
 
@@ -167,7 +170,9 @@ has been published without already knowing a company id.
       "contract_address": "0x273e78A5…c1358",
       "timestamp": "2026-10-22T10:33:18",
       "source": "pdf",
-      "onchain": true
+      "onchain": true,
+      "reporting_period": "FY2024",
+      "verdict_cid": "QmVerdict…"
     }
   ]
 }
@@ -176,7 +181,8 @@ has been published without already knowing a company id.
 `limit` defaults to 25 (max 200). The index itself comes from the database —
 the contract stores history per company and has no "list everything" view —
 but every row carries its transaction hash, so each entry is independently
-verifiable on-chain.
+verifiable on-chain. `verdict_cid` (when present) points at the IPFS-pinned
+verdict manifest described under [Audit](#audit).
 
 ### `GET /history/{company_id}`
 
@@ -194,7 +200,10 @@ the chain is queried with (the contract keys its history by exact string).
 ```
 
 `source` is `blockchain` when the contract was read, `database` when the
-service fell back to the verified rows.
+service fell back to the verified rows. Chain records are enriched **by CID**
+from the database with `tx_hash`, `source`, `reporting_period`, `verdict_cid`
+and `metrics`; the chain stays authoritative for score, CID, auditor and
+timestamp.
 
 ### `GET /ipfs/{cid}`
 
@@ -247,9 +256,9 @@ whether each capability is configured.
 
 ### `POST /report` — PDF upload
 
-`multipart/form-data` with `company_id` (text) and `file` (PDF).
-**Requires auth** (Bearer session token); the submitter is recorded as
-`submitted_by`.
+`multipart/form-data` with `company_id` (text), `file` (PDF) and optional
+`reporting_period` (e.g. `FY2024`, `Q1 2025`). **Requires auth** (Bearer
+session token); the submitter is recorded as `submitted_by`.
 
 Pipeline: Pinata pin → PyMuPDF text → KPI extraction (single-pass or RAG based
 on document size, see [extraction-pipeline.md](extraction-pipeline.md)) →
@@ -270,30 +279,39 @@ deterministic scoring → `esg_reports` row with `status=AWAITING_AUDIT`.
   },
   "report_id": 9,
   "extraction_mode": "rag",
-  "submitted_by": "0x…"
+  "submitted_by": "0x…",
+  "reporting_period": "FY2024"
 }
 ```
 
 `extraction_mode` is `single_pass` | `rag` | `rag+fallback` — extraction
-provenance for the audit trail.
+provenance for the audit trail. `reporting_period` is persisted (and included
+in the verdict manifest) so history can be compared period over period.
 
 ### `GET /reports?status=AWAITING_AUDIT&mine=false`
 
-List reports, **newest first**. Parameters:
+List reports, **newest first**. **Requires auth.** Participants only ever see
+their own submissions; auditors and admins see the whole pipeline. The public
+ledger is `/history` and only contains verified records.
 
-- `status` — pipeline stage filter: `PENDING` | `AWAITING_AUDIT` | `VERIFIED`,
-  or `ALL` for every record (default `AWAITING_AUDIT`).
-- `mine` — `true` narrows to the authenticated wallet's own submissions
-  (401 without a token). The frontend uses it to scope participants to their
-  own records while auditors/admins see the whole ledger.
+Parameters:
+
+- `status` — pipeline stage filter: `PENDING` | `AWAITING_AUDIT` | `VERIFIED` |
+  `REJECTED`, or `ALL` for every record (default `AWAITING_AUDIT`).
+- `mine` — `true` narrows to the authenticated wallet's own submissions.
+  Participants are scoped to their own records regardless of this flag.
 
 Each item: `id, company_id, cid, source, status, provisional_score, metrics,
 score_breakdown, auditor_address, tx_hash, contract_address, submitted_by,
-extraction_mode, timestamp`.
+extraction_mode, reporting_period, verdict_cid, audit_note, original_metrics,
+corrections, reviewed_at, timestamp`.
 
 ### `GET /report/{report_id}`
 
 Single report (404 if unknown) with the same shape as the listing items.
+**Requires auth.** A report still in review is visible only to its submitter,
+auditors and admins (403 otherwise); verified reports are readable by any
+signed-in user.
 
 ## Form submissions
 
@@ -302,37 +320,128 @@ Single report (404 if unknown) with the same shape as the listing items.
 Structured KPI entry (SME path, no PDF). Body is the registry-shaped
 `FormSubmission` (company_id, reporting_period, metrics). Partial payloads are
 accepted (missing KPIs → 0.0); invalid values → 422. JSON is pinned to IPFS,
-scored by the same engine, and queued identically to PDF uploads.
+scored by the same engine, and queued identically to PDF uploads. The
+`reporting_period` is persisted on the report as well as pinned, so it is
+available to the ledger and the verdict manifest.
 **Requires auth**; the payload and DB row record `submitted_by`.
 
 Response mirrors the PDF upload (including `source: "form"`, `cid`,
 `provisional_score`, `metrics`, `score_breakdown`, `report_id`,
-`extraction_mode: "single_pass"`, `submitted_by`, `submitted_at`).
+`extraction_mode: "single_pass"`, `submitted_by`, `reporting_period`,
+`submitted_at`).
 
 ## Audit
 
+Approval is the last step, not the only one. All four actions require the
+`auditor` role **and a wallet session** (a password-only session cannot sign).
+A report is editable only while `AWAITING_AUDIT`; any correction clears a
+previously prepared manifest, so an auditor can never sign a verdict that no
+longer matches the values.
+
+### `POST /audit/prepare/{report_id}`
+
+Pins the **verdict manifest** to IPFS and returns the exact message to sign.
+It first checks that the document is still retrievable and has not already
+been anchored on-chain (409 — the contract deduplicates by CID, so a duplicate
+is caught before a signature is wasted).
+
+```json
+{
+  "report_id": 31,
+  "manifest_cid": "QmVerdict…",
+  "message": "ESG Audit Approval\nReport ID: 31\nCompany: ACME\nScore: 69\nCID: QmDocument…\nVerdict: QmVerdict…",
+  "company_id": "ACME",
+  "score": 69,
+  "cid": "QmDocument…",
+  "reporting_period": "FY2024"
+}
+```
+
+The manifest is stable JSON — re-preparing unchanged values returns the same
+CID — containing:
+
+- report id, company, reporting period, source, submitter and submission time;
+- the document CID and extraction provenance (mode + model);
+- the final metrics, the **original AI metrics**, every correction
+  (`key`, `from`, `to`, `note`, `by`, `at`) and the latest audit note;
+- the score and the full deterministic score breakdown.
+
+Because the signed message ends with `Verdict: {manifest_cid}`, the signature
+stored on-chain commits to the whole explanation, not only the score.
+
+### `POST /audit/correct`
+
+Body: `{ "report_id": int, "corrections": { "kpi_key": 123.4 }, "note": "why" }`.
+
+Validates keys against the 39-KPI registry, rejects negative/non-finite values
+and percentages > 100 (422), snapshots the original extraction on the first
+correction, recomputes the deterministic score, appends an attributed
+correction entry, and clears `verdict_cid`. `note` is required (5–1000 chars).
+
+### `POST /audit/reject`
+
+Body: `{ "report_id": int, "reason": "…" }`. Sets `status=REJECTED`, records
+`audit_note`, `auditor_address` and `reviewed_at`. Nothing is written on-chain
+(nothing was attested yet); the submitter can fix the document and submit
+again. `REJECTED` is terminal for that row.
+
 ### `POST /audit/approve`
 
-Body: `{ "report_id": int, "auditor_address": "0x...", "signature": "0x..." }`.
-**Requires the `auditor` role** — and the session wallet must equal
-`auditor_address` (403 otherwise).
+Body:
 
-Verifies the EIP-191 signature recovers to the claimed auditor address (401 on
-mismatch; 404 unknown report; 400 if not `AWAITING_AUDIT`), commits the verdict
-to `ESGRegistry.sol`, and marks the report `VERIFIED` with `tx_hash` +
+```json
+{
+  "report_id": 31,
+  "auditor_address": "0x…",
+  "signature": "0x…",
+  "manifest_cid": "QmVerdict…"
+}
+```
+
+The session wallet must match `auditor_address` (case-insensitive; 403
+otherwise). Approval fails fast when:
+
+- the report is not `AWAITING_AUDIT` (409);
+- no verdict was prepared (409);
+- `manifest_cid` does not match the current prepared manifest (409 — values
+  changed after prepare);
+- the document is no longer retrievable (409);
+- the exact CID is already on-chain (409);
+- the EIP-191 signature does not recover to `auditor_address` (401).
+
+It then commits `{company, score, document CID, auditor, signature}` to
+`ESGRegistry.sol` and marks the row `VERIFIED` with `tx_hash` and
 `contract_address`.
 
 ```json
 {
   "message": "Report verified successfully",
-  "report_id": 9,
+  "report_id": 31,
   "status": "VERIFIED",
-  "auditor": "0x...",
-  "tx_hash": "0x...",
-  "contract_address": "0x...",
+  "auditor": "0x…",
+  "tx_hash": "0x…",
+  "contract_address": "0x…",
+  "verdict_cid": "QmVerdict…",
   "onchain": true
 }
 ```
+
+### Verifying a verdict from chain + IPFS
+
+The chain stores the score, document CID, auditor and signature; the signature
+is over the message above. Given the manifest CID (from the ledger/API), any
+third party can:
+
+1. fetch the manifest from IPFS (`GET /ipfs/{verdict_cid}`);
+2. rebuild `ESG Audit Approval` using `manifest.report.id`, the on-chain
+   company, score and document CID, and `Verdict: {manifest_cid}`;
+3. recover the signer from the on-chain signature and compare it with the
+   on-chain auditor; and
+4. compare the manifest's score, document CID and company with the chain record.
+
+Steps 2–4 require no database trust — the report id is inside the manifest.
+The contract's `Report` struct is unchanged: the manifest CID travels through
+the signature instead of a new storage field.
 
 ## History
 

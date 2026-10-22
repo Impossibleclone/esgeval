@@ -31,6 +31,12 @@ TABLE_COLUMN_DDL = {
         "timestamp": "TIMESTAMP",
         "submitted_by": "VARCHAR",
         "extraction_mode": "VARCHAR DEFAULT 'single_pass'",
+        "reporting_period": "VARCHAR",
+        "verdict_cid": "VARCHAR",
+        "audit_note": "TEXT",
+        "original_metrics": "JSON",
+        "corrections": "JSON",
+        "reviewed_at": "TIMESTAMP",
     },
     "auth_nonces": {
         "id": "SERIAL PRIMARY KEY",
@@ -96,6 +102,15 @@ class ESGReport(Base):
     timestamp = Column(DateTime, default=datetime.datetime.utcnow)
     submitted_by = Column(String, nullable=True)  # authenticated wallet address
     extraction_mode = Column(String, nullable=True, default="single_pass")  # single_pass | rag | rag+fallback
+    reporting_period = Column(String, nullable=True)  # e.g. FY2024, Q1 2025
+    #: CID of the signed *verdict manifest* (metrics, score breakdown, corrections,
+    #: extraction provenance). The auditor's signature commits to this CID, so the
+    #: full reasoning behind a verdict — not just its number — is pinned on IPFS.
+    verdict_cid = Column(String, nullable=True)
+    audit_note = Column(String, nullable=True)  # rejection reason or correction note
+    original_metrics = Column(JSON, nullable=True)  # snapshot before auditor corrections
+    corrections = Column(JSON, nullable=True)  # [{key, from, to, note, by, at}]
+    reviewed_at = Column(DateTime, nullable=True)  # last reject/correct action
 
 
 class AuthNonce(Base):

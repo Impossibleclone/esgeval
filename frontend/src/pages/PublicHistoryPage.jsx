@@ -14,7 +14,7 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import {
   Search, Globe, ShieldCheck, ExternalLink, FileText, Loader2, ScanSearch, Landmark,
-  CheckCircle2, AlertTriangle, RotateCcw,
+  CheckCircle2, AlertTriangle, RotateCcw, FileJson,
 } from 'lucide-react';
 import { PageHeader, ShortAddress, OnChainBadge } from '../components/ui';
 import { scoreTone } from '../lib/score';
@@ -148,6 +148,12 @@ export default function PublicHistoryPage() {
                             {record.onchain && <OnChainBadge />}
                           </p>
                         </div>
+                        {record.reporting_period && (
+                          <div>
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Reporting period</p>
+                            <p className="mt-0.5 font-semibold text-slate-700">{record.reporting_period}</p>
+                          </div>
+                        )}
                         <div>
                           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">IPFS CID</p>
                           <a
@@ -163,6 +169,22 @@ export default function PublicHistoryPage() {
                           </a>
                           <PinStatus cid={record.cid} canManage={user?.isAdmin} />
                         </div>
+                        {record.verdict_cid && (
+                          <div>
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Verdict manifest</p>
+                            <a
+                              href={ipfsUrl(record.verdict_cid)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate font-mono text-emerald-700 transition-colors hover:text-emerald-600"
+                              title={record.verdict_cid}
+                            >
+                              <FileJson className="h-3 w-3 shrink-0" />
+                              {record.verdict_cid}
+                              <ExternalLink className="h-3 w-3 shrink-0" />
+                            </a>
+                          </div>
+                        )}
                         {record.tx_hash && (
                           <div>
                             <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Tx hash</p>

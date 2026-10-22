@@ -5,7 +5,7 @@ import time
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, identity_label, require_auth, require_auth_optional
+from app.api.deps import get_db, identity_label, require_auth
 from app.config import settings
 from app.models import ESGReport
 from app.services import rag
@@ -31,6 +31,12 @@ def serialize_report(r: ESGReport) -> dict:
         "contract_address": r.contract_address,
         "submitted_by": r.submitted_by,
         "extraction_mode": r.extraction_mode,
+        "reporting_period": r.reporting_period,
+        "verdict_cid": r.verdict_cid,
+        "audit_note": r.audit_note,
+        "original_metrics": r.original_metrics,
+        "corrections": r.corrections,
+        "reviewed_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
         "timestamp": r.timestamp.isoformat() if r.timestamp else None,
     }
 
@@ -77,6 +83,7 @@ def extract_report_metrics(text: str) -> tuple[dict, str]:
 async def upload_report(
     company_id: str = Form(...),
     file: UploadFile = File(...),
+    reporting_period: str | None = Form(None),
     db: Session = Depends(get_db),
     wallet: dict = Depends(require_auth),
 ):
@@ -118,6 +125,7 @@ async def upload_report(
         score_breakdown=breakdown,
         submitted_by=identity_label(wallet),
         extraction_mode=extraction_mode,
+        reporting_period=(reporting_period or "").strip() or None,
     )
     db.add(report)
     db.commit()
@@ -132,6 +140,7 @@ async def upload_report(
         "report_id": report.id,
         "extraction_mode": extraction_mode,
         "submitted_by": report.submitted_by,
+        "reporting_period": report.reporting_period,
     }
 
 
@@ -140,31 +149,46 @@ async def get_reports(
     status: str = "AWAITING_AUDIT",
     mine: bool = False,
     db: Session = Depends(get_db),
-    wallet: dict | None = Depends(require_auth_optional),
+    wallet: dict = Depends(require_auth),
 ):
     """List reports, newest first.
 
-    ``status`` filters by pipeline stage; use ``ALL`` for everything.
-    ``mine=true`` narrows to the authenticated wallet's own submissions
-    (participants see only their own records on the Submissions page).
+    Unverified submissions are company data, not public records: participants
+    only ever see their own; auditors and admins see the review queue. The
+    public ledger (``/history``) is the surface for *verified* records.
     """
     query = db.query(ESGReport)
     if status and status.upper() != "ALL":
         query = query.filter(ESGReport.status == status.upper())
-    if mine:
-        if not wallet:
-            raise HTTPException(
-                status_code=401,
-                detail="Authentication required to list your submissions.",
-            )
+
+    is_reviewer = wallet.get("role") in ("auditor", "admin")
+    if mine or not is_reviewer:
         query = query.filter(ESGReport.submitted_by == identity_label(wallet))
+
     reports = query.order_by(ESGReport.id.desc()).all()
     return [serialize_report(r) for r in reports]
 
 
 @router.get("/report/{report_id}")
-async def get_report(report_id: int, db: Session = Depends(get_db)):
+async def get_report(
+    report_id: int,
+    db: Session = Depends(get_db),
+    wallet: dict = Depends(require_auth),
+):
+    """One report by id.
+
+    Verified reports are part of the public audit trail; anything still in
+    review is visible only to its submitter, auditors and admins.
+    """
     report = db.query(ESGReport).filter(ESGReport.id == report_id).first()
     if not report:
         raise HTTPException(status_code=404, detail="Report not found")
+
+    is_reviewer = wallet.get("role") in ("auditor", "admin")
+    is_owner = report.submitted_by == identity_label(wallet)
+    if not (is_reviewer or is_owner or report.status == "VERIFIED"):
+        raise HTTPException(
+            status_code=403,
+            detail="This report is still in review and is visible only to its submitter and auditors.",
+        )
     return serialize_report(report)

@@ -41,6 +41,8 @@ def _index_record(r: ESGReport) -> dict:
         "timestamp": r.timestamp.isoformat() if r.timestamp else None,
         "source": r.source,
         "onchain": r.tx_hash is not None,
+        "reporting_period": r.reporting_period,
+        "verdict_cid": r.verdict_cid,
     }
 
 
@@ -99,6 +101,26 @@ async def get_history(company_id: str, db: Session = Depends(get_db)):
 
     records = []
     if onchain is not None:
+        # The contract stores the verdict (score, CID, auditor, timestamp) but
+        # not the descriptive details. Join them back from the database *by
+        # CID* — the CID is content-addressed, so this cannot attach the wrong
+        # document — to restore the transaction hash, reporting period and
+        # verdict manifest link on each record.
+        cids = [r.get("cid") for r in onchain if r.get("cid")]
+        rows = db.query(ESGReport).filter(ESGReport.cid.in_(cids)).all() if cids else []
+        details = {r.cid: r for r in rows}
+        for record in onchain:
+            row = details.get(record.get("cid"))
+            if row is not None:
+                record.update(
+                    {
+                        "tx_hash": row.tx_hash,
+                        "source": row.source,
+                        "reporting_period": row.reporting_period,
+                        "verdict_cid": row.verdict_cid,
+                        "metrics": row.metrics,
+                    }
+                )
         records = onchain
     else:
         # DB fallback: verified + committed reports
@@ -118,6 +140,8 @@ async def get_history(company_id: str, db: Session = Depends(get_db)):
                 "contract_address": r.contract_address,
                 "timestamp": r.timestamp.isoformat() if r.timestamp else None,
                 "onchain": r.tx_hash is not None,
+                "reporting_period": r.reporting_period,
+                "verdict_cid": r.verdict_cid,
             }
             for r in reports
         ]

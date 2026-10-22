@@ -5,10 +5,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FileText, Inbox, Loader2, ChevronDown, ChevronUp, User, Fingerprint, ShieldCheck, Link2,
+  Lock, AlertTriangle, FileJson,
 } from 'lucide-react';
 import { api } from '../lib/auth';
 import { useAuth } from '../context/authContext';
 import { PageHeader, ShortAddress, ScorePill } from '../components/ui';
+import { ipfsUrl } from '../lib/ipfs';
 
 const DEFAULT_ETHERSCAN = 'https://amoy.polygonscan.com/address';
 
@@ -16,6 +18,7 @@ const STATUS_META = {
   PENDING: { label: 'Pending', cls: 'bg-slate-100 text-slate-600' },
   AWAITING_AUDIT: { label: 'Awaiting audit', cls: 'bg-amber-50 text-amber-700' },
   VERIFIED: { label: 'Verified', cls: 'bg-emerald-50 text-emerald-700' },
+  REJECTED: { label: 'Rejected', cls: 'bg-red-50 text-red-700' },
 };
 
 const MODE_META = {
@@ -28,6 +31,7 @@ const FILTERS = [
   { id: 'ALL', label: 'All' },
   { id: 'AWAITING_AUDIT', label: 'Awaiting audit' },
   { id: 'VERIFIED', label: 'Verified' },
+  { id: 'REJECTED', label: 'Rejected' },
   { id: 'PENDING', label: 'Pending' },
 ];
 
@@ -50,6 +54,7 @@ export default function SubmissionsPage() {
 
   useEffect(() => {
     let cancelled = false;
+    if (!user) return undefined;
     fetchRows()
       .then((data) => {
         if (cancelled) return;
@@ -62,12 +67,25 @@ export default function SubmissionsPage() {
     return () => {
       cancelled = true;
     };
-  }, [fetchRows]);
+  }, [fetchRows, user]);
 
   const filtered = useMemo(
     () => (filter === 'ALL' ? rows : rows.filter((r) => r.status === filter)),
     [rows, filter],
   );
+
+  if (!user) {
+    return (
+      <div className="card flex flex-col items-center gap-3 p-12 text-center">
+        <Lock className="h-10 w-10 text-slate-300" />
+        <p className="text-lg font-bold text-slate-800">Sign in to see submissions</p>
+        <p className="max-w-md text-sm leading-relaxed text-slate-500">
+          Reports that are still in review are private to the company that filed
+          them. Sign in with the wallet or account that submitted the report.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -156,10 +174,16 @@ function SubmissionRow({ row, open, onToggle }) {
                 <ShieldCheck className="h-3 w-3" /> On-chain
               </span>
             )}
+            {(row.corrections || []).length > 0 && (
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 ring-1 ring-inset ring-amber-200">
+                Corrected by auditor
+              </span>
+            )}
           </div>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
             <span>#{row.id}</span>
             <span>{sourceLabel}</span>
+            {row.reporting_period && <span>{row.reporting_period}</span>}
             {row.timestamp && <span>{new Date(row.timestamp).toLocaleString()}</span>}
             <span className="inline-flex items-center gap-1">
               <Fingerprint className="h-3 w-3" />
@@ -179,6 +203,23 @@ function SubmissionRow({ row, open, onToggle }) {
 
       {open && (
         <div className="border-t border-slate-100 bg-slate-50/60 px-6 py-5">
+          {row.status === 'REJECTED' && row.audit_note && (
+            <div className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
+              <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-red-700">
+                <AlertTriangle className="h-3.5 w-3.5" /> Rejected — reason
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-red-900">{row.audit_note}</p>
+              <p className="mt-1 text-[11px] text-red-700/80">
+                This report was never written on-chain. Correct the document and submit it again.
+              </p>
+            </div>
+          )}
+          {row.status !== 'REJECTED' && row.audit_note && (
+            <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-amber-700">Auditor note</p>
+              <p className="mt-1 text-xs leading-relaxed text-amber-900">{row.audit_note}</p>
+            </div>
+          )}
           <div className="grid gap-5 lg:grid-cols-2">
             {/* Score breakdown */}
             <div>
@@ -206,10 +247,19 @@ function SubmissionRow({ row, open, onToggle }) {
               <div className="mt-2 space-y-2 text-xs text-slate-600">
                 <KV k="Status" v={row.status} />
                 <KV k="Source" v={sourceLabel} />
+                <KV k="Reporting period" v={row.reporting_period || '—'} />
                 <KV k="Extraction mode" v={mode ? mode.label : (row.extraction_mode || 'single_pass')} />
                 <KV k="Submitted by" v={row.submitted_by ? <a className="font-mono text-emerald-600 hover:underline" href={`${DEFAULT_ETHERSCAN}/${row.submitted_by}`} target="_blank" rel="noopener noreferrer"><ShortAddress address={row.submitted_by} /></a> : '—'} />
                 <KV k="Auditor" v={row.auditor_address ? <a className="font-mono text-emerald-600 hover:underline" href={`${DEFAULT_ETHERSCAN}/${row.auditor_address}`} target="_blank" rel="noopener noreferrer"><ShortAddress address={row.auditor_address} /></a> : '—'} />
                 <KV k="IPFS CID" v={row.cid ? <span className="font-mono">{row.cid.slice(0, 20)}…</span> : '—'} />
+                <KV
+                  k="Verdict manifest"
+                  v={row.verdict_cid ? (
+                    <a className="inline-flex items-center gap-1 font-mono text-emerald-600 hover:underline" href={ipfsUrl(row.verdict_cid)} target="_blank" rel="noopener noreferrer">
+                      <FileJson className="h-3 w-3" /> {row.verdict_cid.slice(0, 20)}…
+                    </a>
+                  ) : '—'}
+                />
                 <KV
                   k="Tx hash"
                   v={row.tx_hash ? (

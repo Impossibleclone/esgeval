@@ -32,18 +32,30 @@ def load_contract_abi() -> list | None:
         return None
 
 
-def build_audit_message(report: ESGReport) -> str:
-    """The exact message the frontend signs with MetaMask. Keep in sync."""
-    return "\n".join([
+def build_audit_message(report: ESGReport, verdict_cid: str | None = None) -> str:
+    """The exact message the frontend signs with MetaMask. Keep in sync.
+
+    When ``verdict_cid`` is supplied (the normal path), the signature commits
+    to the IPFS-pinned verdict manifest as well as the score and document.
+    """
+    lines = [
         "ESG Audit Approval",
         f"Report ID: {report.id}",
         f"Company: {report.company_id}",
         f"Score: {report.provisional_score}",
         f"CID: {report.cid}",
-    ])
+    ]
+    if verdict_cid:
+        lines.append(f"Verdict: {verdict_cid}")
+    return "\n".join(lines)
 
 
-def verify_auditor_signature(report: ESGReport, signature: str, claimed_address: str) -> bool:
+def verify_auditor_signature(
+    report: ESGReport,
+    signature: str,
+    claimed_address: str,
+    verdict_cid: str | None = None,
+) -> bool:
     """Recover the signer from an EIP-191 signature and compare wallets."""
     try:
         from eth_account import Account as EthAccount
@@ -52,7 +64,7 @@ def verify_auditor_signature(report: ESGReport, signature: str, claimed_address:
         print("Warning: eth-account not installed; skipping signature verification.")
         return True
     try:
-        message = build_audit_message(report)
+        message = build_audit_message(report, verdict_cid)
         encoded = encode_defunct(text=message)
         recovered = EthAccount.recover_message(encoded, signature=signature)
         return recovered.lower() == claimed_address.lower()
@@ -76,6 +88,51 @@ def _web3_client():
     w3 = Web3(Web3.HTTPProvider(settings.alchemy_rpc_url))
     w3.middleware_onion.inject(ExtraDataToPOAMiddleware, "poa", layer=0)
     return w3
+
+
+#: Polygon Amoy accepts a 25 gwei priority fee (observed in recent blocks).
+#: The RPC often suggests ~33 gwei; paying that is fine when the wallet can
+#: afford it, but a small verdict should not be blocked by an inflated tip.
+AMOY_MIN_TIP_WEI = 25_000_000_000
+MAX_GAS_LIMIT = 2_000_000
+
+
+def _plan_gas(
+    gas_estimate: int,
+    balance: int,
+    base_fee: int,
+    suggested_tip: int,
+    wallet_address: str,
+) -> tuple[int, int, int]:
+    """Pick a gas limit and EIP-1559 fees the wallet can actually afford.
+
+    Returns ``(gas_limit, max_fee_per_gas, max_priority_fee_per_gas)``. Raises
+    a clean 502 when even the network floor would overdraw the oracle wallet —
+    better than sending a transaction the node will reject for insufficient
+    funds, which surfaces as an opaque "chain commit failed".
+    """
+    gas = min(int(gas_estimate * 1.05) + 10_000, MAX_GAS_LIMIT)
+    tip = max(int(suggested_tip), AMOY_MIN_TIP_WEI)
+    max_fee = int(base_fee) * 2 + tip
+    if gas * max_fee <= balance:
+        return gas, max_fee, tip
+
+    # The suggested tip would overdraw the wallet; the chain still accepts the
+    # minimum, so use it rather than failing an otherwise valid audit.
+    tip = AMOY_MIN_TIP_WEI
+    max_fee = int(base_fee) * 2 + tip
+    if gas * max_fee <= balance:
+        return gas, max_fee, tip
+
+    worst_case = gas * max_fee
+    raise HTTPException(
+        status_code=502,
+        detail=(
+            f"The oracle gas wallet {wallet_address} is underfunded: this "
+            f"transaction needs at most {worst_case / 1e18:.6f} MATIC and the "
+            f"wallet holds {balance / 1e18:.6f}. Top it up on Polygon Amoy and retry."
+        ),
+    )
 
 
 def commit_report_to_chain(
@@ -120,12 +177,22 @@ def commit_report_to_chain(
 
         # Dry-run + dynamic gas estimate (signature storage is data-heavy).
         gas_estimate = txn.estimate_gas({"from": account.address})
-        gas = min(int(gas_estimate * 1.3) + 50_000, 2_000_000)
+        balance = w3.eth.get_balance(account.address)
+        base_fee = w3.eth.get_block("latest").get("baseFeePerGas") or 0
+        try:
+            suggested_tip = int(w3.eth.max_priority_fee)
+        except Exception:
+            suggested_tip = int(w3.eth.gas_price)
+        gas, max_fee, tip = _plan_gas(
+            gas_estimate, balance, base_fee, suggested_tip, account.address
+        )
 
         tx = txn.build_transaction({
             "from": account.address,
             "nonce": w3.eth.get_transaction_count(account.address),
             "gas": gas,
+            "maxFeePerGas": max_fee,
+            "maxPriorityFeePerGas": tip,
         })
 
         signed = account.sign_transaction(tx)
@@ -170,6 +237,36 @@ def commit_report_to_chain(
                 "contract address and the gas wallet configuration."
             ),
         )
+
+
+def is_cid_logged_onchain(cid: str) -> bool | None:
+    """Whether this exact document was already anchored (None = cannot tell).
+
+    The contract deduplicates by CID, so a second submission of the same file
+    (even under a different company id) can never be committed. Checking before
+    the auditor signs avoids wasting a signature on a doomed verdict; the
+    commit path still enforces it as the source of truth.
+    """
+    if not (settings.alchemy_rpc_url and settings.contract_address) or not cid:
+        return None
+    abi = load_contract_abi()
+    if abi is None:
+        return None
+    try:
+        from web3 import Web3
+
+        w3 = _web3_client()
+        if not w3.is_connected():
+            return None
+        contract = w3.eth.contract(
+            address=Web3.to_checksum_address(settings.contract_address), abi=abi
+        )
+        # Mirrors keccak256(abi.encodePacked(ipfsCid)) in ESGRegistry.logReport.
+        return bool(contract.functions.reportLogged(w3.keccak(text=cid)).call())
+    except Exception as exc:
+        # Never block an audit because the RPC is down — commit will re-check.
+        print(f"On-chain duplicate check skipped: {exc}")
+        return None
 
 
 def read_onchain_history(company_id: str) -> list | None:

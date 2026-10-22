@@ -4,10 +4,10 @@ A 5-stage **Web2 + AI + Web3** pipeline that verifies corporate ESG reports end-
 
 1. **Ingestion & Immutability** — a corporate user uploads a PDF; it is pinned to IPFS (Pinata) and its metadata (company, CID, timestamp) is stored in PostgreSQL.
 2. **AI Intelligence & Deterministic Scoring** — PyMuPDF extracts the raw text; a LangChain workflow routes it to the Groq API (structured output) to pull ESG KPIs (single-pass for small reports, RAG-assisted with pillar-fair coverage for large ones); a **deterministic scoring engine** compares them against industry benchmarks from `esg.xlsx` (Refinitiv S&P 500 ESG dataset) and records a `AWAITING_AUDIT` provisional score.
-3. **Oracle — Human Verification** — an **allowlisted** human auditor reviews the score side-by-side with the extracted KPIs in the React dashboard and cryptographically approves the payload with MetaMask.
-4. **Blockchain Commitment** — the backend verifies the auditor's EIP-191 signature, then routes a transaction through an Alchemy RPC node to `ESGRegistry.sol` (Polygon Amoy testnet), etching the final score, the IPFS CID and the auditor's wallet immutably on-chain.
-5. **Public Retrieval** — investors/regulators query a company and read the verified records straight from the smart contract, with the original PDF streamed from the Pinata gateway.
-6. **Identity & RBAC (Phase 6)** — every mutating action is gated by a MetaMask proof-of-ownership: one-time nonce → EIP-191 signature → role-scoped JWT (`admin` > `auditor` > `participant`), with the auditor allowlist managed by admins.
+3. **Oracle — Human Verification** — an **allowlisted** human auditor reviews the score side-by-side with the extracted KPIs in the React dashboard. They can correct a mis-extracted KPI (with an attributed note), reject the submission, or prepare a **verdict manifest**, sign it with MetaMask and approve.
+4. **Blockchain Commitment** — the backend verifies the auditor's EIP-191 signature over the score, document CID **and manifest CID**, then routes a transaction through an Alchemy RPC node to `ESGRegistry.sol` (Polygon Amoy testnet), etching the final score, the IPFS CIDs and the auditor's wallet immutably on-chain.
+5. **Public Retrieval** — investors/regulators browse the verified-only public ledger or query a company and read the records straight from the smart contract, with the original PDF and its verdict manifest streamed from the Pinata gateway.
+6. **Identity & RBAC (Phase 6)** — every mutating action is gated by a MetaMask proof-of-ownership: one-time nonce → EIP-191 signature → role-scoped JWT (`admin` > `auditor` > `participant`), with the auditor allowlist managed by admins. Unverified reports are private to their submitter; only verified records are public.
 
 The architecture diagram (5-stage pipeline) is provided in the project briefing; the
 implementation below follows it phase by phase.
@@ -127,13 +127,17 @@ duplicate CIDs. Only the owner (backend oracle wallet) can write.
 | `POST` | `/auth/register` · `/auth/login` | Username + password sign-up / sign-in (non-signing identities) |
 | `GET/POST/PATCH` | `/users` | Account list (auditor reads, admin writes) — create, change role, deactivate |
 | `POST` | `/report` | Upload PDF → pin IPFS → AI extract → score (auth required) |
-| `GET` | `/reports?status=ALL&mine=true` | Reports, newest-first, stage filter + submitter scoping |
-| `GET` | `/report/{id}` | Single report detail |
+| `GET` | `/reports?status=ALL&mine=true` | Reports, newest-first, stage filter + submitter scoping (auth required) |
+| `GET` | `/report/{id}` | Single report detail (auth required; participants see their own unverified reports) |
 | `GET` | `/kpis` | Live 39-KPI E/S/G registry |
 | `GET` | `/system/status` | Admin operational status incl. live DB counts (admin) |
 | `POST` | `/submit_form` | Structured KPI submission, same pipeline (auth required) |
-| `POST` | `/audit/approve` | Verify MetaMask signature + commit on-chain (auditor role) |
-| `GET` | `/history/{company_id}` | Verified records (on-chain via Alchemy, DB fallback) |
+| `POST` | `/audit/prepare/{id}` | Pin the verdict manifest and return the message to sign (auditor + wallet) |
+| `POST` | `/audit/correct` | Correct KPIs, rescore, log the change, invalidate the manifest (auditor + wallet) |
+| `POST` | `/audit/reject` | Close a submission with a reason, no chain write (auditor + wallet) |
+| `POST` | `/audit/approve` | Verify the manifest-bound signature + commit on-chain (auditor + wallet) |
+| `GET` | `/history` | Public verified-only ledger index, newest first |
+| `GET` | `/history/{company_id}` | Verified records (on-chain via Alchemy, DB fallback, enriched by CID) |
 
 ## Demo flow
 
@@ -145,8 +149,8 @@ duplicate CIDs. Only the owner (backend oracle wallet) can write.
 1. **Sign in**: open http://localhost:5173 — the app is login-first and redirects
    to **/login**, which offers two ways in:
    - **MetaMask** — for auditors and admins: sign the one-time nonce. The wallet
-     is the cryptographic identity, so it is the only thing that can approve a
-     verdict.
+     is the cryptographic identity, so it is the only thing that can sign a
+     verdict (prepare/correct/reject/approve).
    - **Username & password** — for everyone else (or press *Create an account*
      on the same screen): upload reports, submit forms, track your own
      submissions.
@@ -160,12 +164,16 @@ duplicate CIDs. Only the owner (backend oracle wallet) can write.
 3. **Track & audit**: **Submissions** (`/submissions`) lists the pipeline
    newest-first with status chips and expandable score/provenance rows. An
    allowlisted auditor (manage wallets via **Users & Roles** `/roles`,
-   admin-managed) opens the **Audit Dashboard** (`/audit`) and **Approve, Sign &
-   Commit** — the backend verifies the EIP-191 signature *and* that the session
-   wallet is the signing wallet before committing the verdict to the chain.
-4. **Public**: open **Public Ledger** (`/history`) → search `NOVA` → the verified
-   record shows the on-chain score, auditor, CID link to the original PDF, and
-   tx hash.
+   admin-managed) opens the **Audit Dashboard** (`/audit`) and follows
+   **Prepare verdict → Sign → Approve**: preparation pins a verdict manifest to
+   IPFS and returns the exact message, MetaMask signs it, and approval verifies
+   the signature *and* that the session wallet is the signing wallet before
+   committing. The same row supports **Correct KPIs** (attributed, rescored,
+   invalidates a prepared manifest) and **Reject** with a reason (no chain
+   write). A duplicate document is refused before signing.
+4. **Public**: open **Public Ledger** (`/history`) → the verified-only index
+   lists recent records; search `NOVA` → the record shows the on-chain score,
+   auditor, CID links to the original PDF and verdict manifest, and tx hash.
 
 Admins additionally get **System Status** (`/status`), and everyone can browse
 the live **KPI Registry** (`/kpis`).
@@ -175,14 +183,14 @@ the live **KPI Registry** (`/kpis`).
 | | **Wallet** (MetaMask) | **Account** (username + password) |
 |---|---|---|
 | Proves identity by | signing a one-time nonce | a salted PBKDF2 password hash |
-| Can approve a verdict | ✅ yes | ❌ never (no key to sign with) |
+| Can prepare / correct / reject / approve a verdict | ✅ yes | ❌ never (no key to sign with) |
 | Where roles are assigned | **Users & Roles** → *Auditor allowlist* / *Administrators* | **Users & Roles** → *Accounts* |
 
 | Role | Get it by | Can do |
 |---|---|---|
 | `admin` | `ADMIN_ADDRESSES` (bootstrap, cannot be removed) or granted at runtime | everything, incl. accounts, allowlists, status |
-| `auditor` | a wallet added to the auditor allowlist | approve verdicts |
-| `participant` | default for any new identity | upload reports, submit forms, track own submissions |
+| `auditor` | a wallet added to the auditor allowlist | review (correct/reject) and approve verdicts |
+| `participant` | default for any new identity | upload reports, submit forms, track own submissions (private while unverified) |
 
 Roles are baked into the session at sign-in — after a change, sign out and in
 again. Full model: [`docs/auth.md`](docs/auth.md).

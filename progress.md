@@ -1,6 +1,6 @@
 # ESG Evaluation on Blockchain with AI — Progress Report
 
-**Date:** 2026-10-20 (live re-verified — stack restart, tests, frontend build, admin login)
+**Date:** 2026-10-23 (live re-verified — audit workflow e2e on Polygon Amoy, full backend/frontend suites)
 **Run it:** `docker compose up` (db → backend → frontend). Frontend at `http://localhost:5173`, API at `http://localhost:8000`.
 
 ---
@@ -11,11 +11,11 @@
 |---|---|
 | Data ingestion | ~75% — PDF upload ✅ · CSV/telemetry ❌ · structured forms ✅ · third-party API ❌ |
 | AI analysis layer | ~95% — full **39-KPI E/S/G** LLM extraction (single-pass + RAG for large docs) + deterministic benchmark scoring with pillar breakdown |
-| Blockchain layer | ~95% — `ESGRegistry` **deployed on Polygon Amoy**, approvals commit real transactions and `/history` reads them back from the contract |
-| Frontend dashboards | ~95% — full operations UI: Company (ingestion), Form entry, Auditor, Submissions, Public ledger, **Users & Roles**, **KPI Registry**, **System Status** |
-| Governance & trust | ~95% — oracle-gated MetaMask approvals ✅ · **RBAC (MetaMask login + auditor allowlist + roles) ✅** · DAO (future per whitepaper) |
+| Blockchain layer | ~97% — `ESGRegistry` **deployed on Polygon Amoy**; the auditor signature now commits to the IPFS **verdict manifest**, so score, document and the full reasoning are attested together |
+| Frontend dashboards | ~97% — full operations UI incl. **Audit review** (correct / reject / prepare-sign-approve), Company ingestion, Form entry, Submissions, Public ledger, Users & Roles, KPI Registry, System Status |
+| Governance & trust | ~97% — oracle-gated MetaMask approvals ✅ · RBAC + auditor allowlist ✅ · **audit workflow with reject/corrections + signed verdict manifest ✅** · per-KPI source evidence (Phase 3) and DAO (future) remain |
 
-**Bottom line:** Whitepaper **Phase 1 complete**, **Phase 2 ≈ 85%** (comparison tools remain), Phase 3–4 scoped as future work in the whitepaper itself.
+**Bottom line:** Whitepaper **Phase 1 complete**, **Phase 2 ≈ 85%** (comparison tools remain), **Phase 3 ≈ 35%** (the signed verdict manifest makes every score explainable from IPFS; per-KPI page/quote evidence and a regulator receipt remain), Phase 4 out of scope.
 
 ## 2. Verified working (tested live)
 
@@ -23,10 +23,12 @@
 - **PDF path:** upload → Pinata pin → AI extraction → score → audit queue. Sample NOVA report (full E/S/G) scored 67 with all 3 pillars and `benchmark_used: true`.
 - **Full E/S/G KPI set:** the extraction schema, scoring engine, structured form and `/kpis` API now share a single 39-KPI registry (E 40% · S 30% · G 30%), generated in `backend/app/services/kpi_registry.py`. Deterministic per-KPI curves cover absolute values, percentages and counts; missing metrics degrade to 0.
 - **Form path:** `POST /submit_form` → structured JSON pinned to IPFS (proof-of-existence, verified on gateway) → same scoring engine → audit queue. Partial payloads accepted (missing KPIs = 0); bad values rejected (`422`).
-- **Audit path:** auditor MetaMask-signs; server verifies EIP-191 signature before finalizing; invalid signatures rejected `401`. Live commits `tx_hash` when chain keys configured (else graceful `onchain: false`).
-- **Public ledger:** `GET /history/{company}` reads on-chain via Alchemy, falls back to DB.
+- **Audit review workflow (2026-10-23):** `prepare → MetaMask-sign → approve`. `POST /audit/prepare/{id}` pins a **verdict manifest** — final + original metrics, every correction/note, score breakdown, extraction mode/model and reporting period — and returns the exact message, which now ends `Verdict: {manifest CID}`. `POST /audit/approve` requires that CID and verifies the signature over it; `POST /audit/correct` rescales/rescores and invalidates the manifest; `POST /audit/reject` closes a submission with an attributed reason. Duplicate CIDs are rejected **before** the auditor signs (409), and the gas planner sizes the tx tightly (1.05× + 10k gas, 25 gwei network floor) with a clean underfunded error. **Live proof:** `E2E-AUDIT` #31 was prepared, corrected (412,000 → 100,000 tCO2e, score 68 → 69), re-prepared, signed and committed (`tx 0x18684ff9…2090`, status 1); the signature was re-verified from **chain + IPFS alone** (recovered signer == on-chain auditor; manifest score/CID/company all match). A second submission was rejected (`E2E-REJECT` #32, terminal, never on-chain).
+- **Audit path:** auditor MetaMask-signs; the server verifies EIP-191 before finalizing. The signature now covers score + document CID + verdict manifest CID.
+- **Public ledger:** `GET /history` (public index) and `GET /history/{company}` read on-chain via Alchemy, fall back to the DB, and enrich chain records by CID with `tx_hash`, source, reporting period, verdict CID and metrics.
+- **Unverified data is private (2026-10-23):** `GET /reports` and `GET /report/{id}` require a session; participants only see their own submissions, auditors/admins see the pipeline, and the public ledger only lists verified records. The Submissions UI gates signed-out visitors and surfaces rejected/corrected states + audit notes.
 - **RBAC (Phase 6, new):** `POST /auth/nonce` → MetaMask EIP-191 signature → `POST /auth/verify` mints a role-scoped JWT (`admin` > `auditor` > `participant`). Roles resolve from `ADMIN_ADDRESSES` env + the `auditors` allowlist table (admin-managed via `GET/POST/DELETE /auditors`). `POST /report`, `/submit_form` and `/audit/approve` are now gated (audit approval additionally requires the session wallet == signing wallet). Submitter (`submitted_by`) and extraction strategy (`extraction_mode`) persist on every report. Frontend: sidebar wallet login + role badge, upload/forms gated, auditor-gated audit dashboard, admin-only Users & Roles page — verified end-to-end against the **live HTTP API** with real `eth_account` signatures: **18/18 e2e checks pass** (401 without token, admin/participant/auditor logins, allowlist CRUD + 403s, form provenance, mismatched-session 403, bad-signature 401, proper approval → `VERIFIED`).
-- **Codebase:** standard FastAPI package (`backend/app/{api,services,models,schemas,config,database}`); self-healing DB migrations (adds new tables/columns to a persisted volume); pytest suite **119/119 green** (incl. RAG dispatch, pillar-fair retrieval, partial-output salvage, RBAC unit coverage, account/password-auth coverage, admin-management API tests, error-sanitization and upload-limit tests — re-run 2026-10-22: 119 passed (frontend 53/53)). Frontend suite **53/53** (error mapper, import guard, render smoke test) with **0 oxlint warnings**.
+- **Codebase:** standard FastAPI package (`backend/app/{api,services,models,schemas,config,database}`); self-healing DB migrations (adds new tables/columns to a persisted volume); pytest suite **139/139 green** (incl. RAG dispatch, pillar-fair retrieval, partial-output salvage, RBAC unit coverage, audit corrections/manifest, auth-gate tests, account/password-auth coverage, admin-management API tests, error-sanitization and upload-limit tests — re-run 2026-10-23). Frontend suite **53/53** (error mapper, import guard, render smoke test) with **0 oxlint warnings**; production build ✓.
 - **Login-first, role-aware SPA:** the app opens on a dedicated `/login` screen (MetaMask connect → sign in) and redirects there when signed out. After signing in, users land on a **role-aware Overview** — auditors/admins see the audit queue + allowlist stats, everyone gets the submission entry points — and the sidebar hides pages the current role cannot use (participants never see Audit/Allowlist; the backend still enforces every gate). Allowlist management is fully doable from the **Users & Roles** page; verified live with the dev admin key.
 - **Two identity types + in-app role assignment (2026-10-20)** — the model is now explicit and documented: a **wallet** (MetaMask) proves identity by signature and can therefore approve; an **account** (username + password) proves identity with a password and can **never** approve. Both carry a role (`admin` > `auditor` > `participant`). New `users` table plus `POST /auth/register` · `POST /auth/login` · `GET/POST /users` · `PATCH /users/{id}` · `POST /users/{id}/password`; passwords stored as PBKDF2-HMAC-SHA256 (260k iterations, per-user salt) with a length/complexity policy, a common-password blocklist, lockout after 5 failed attempts (15 min) and enumeration-safe error messages. `POST /audit/approve` now also requires a **wallet** session (`require_wallet`) — separation of duties by construction, verified live (a password *admin* is refused with 403). The **Users & Roles** page gained an **Accounts** tab (create · change role · reset password · deactivate) and a *"How roles work here"* explainer panel; the login page gained a **MetaMask | Username** tab split with a self-registration flow. Verified live: **30/30 e2e checks** (`/tmp/opencode/accounts_e2e.py`) + **84/84 offline tests**.
 - **Full operations UI (2026-09-30):** every management task is now operated in-app, no API/file edits. New pages: **Users & Roles** (`/roles`, tabs for auditor allowlist + admin wallets with bootstrap/runtime badges), **Submissions** (`/submissions`, whole pipeline newest-first, status filter chips, expandable score breakdown / verdict / provenance rows — participants are scoped server-side via `mine=true`), **KPI Registry** (`/kpis`, the live 39-KPI register grouped by pillar with weights) and **System Status** (`/status`, admin integration/config picture + DB counts; everyone sees the public `/health` baseline). Nav is grouped into Workspace / Governance / Explore sections.
@@ -40,9 +42,9 @@
 | §6 Key features | Everything except form entry ❌→✅ (now done) and GraphQL |
 | §7–8 Benefits & use cases | Carbon/diversity/compliance ✅ · comparison & ERP ❌ |
 | §9 Technology stack | React+Tailwind+ethers ✅ · Solidity/EVM/IPFS/PG ✅ · **Node.js→FastAPI (intentional)** · MetaMask ✅ · **RBAC ✅ (new)** · GraphQL ❌ |
-| §10 Workflow (9 steps) | Steps 1,3,5,6,8,9 ✅ · 2,4,7 conditional on chain config |
-| §11 Governance | Oracles ✅ · **auditor allowlist + admin-managed RBAC ✅ (new)** · DAO (future) |
-| §12 Roadmap | **Phase 1 ✅ · Phase 2 ≈80% · Phase 3 ≈30% · Phase 4 ❌** |
+| §10 Workflow (9 steps) | Steps 1,3,4,5,6,7,8,9 ✅ (6 now includes correct/reject + a signed verdict) · step 2 (third-party API ingestion) ❌ |
+| §11 Governance | Oracles ✅ · allowlist + admin-managed RBAC ✅ · **signed verdict manifest (score + reasoning on IPFS) ✅** · per-KPI source evidence / DAO remain |
+| §12 Roadmap | **Phase 1 ✅ · Phase 2 ≈85% · Phase 3 ≈35% · Phase 4 ❌** |
 
 ## 4. API keys — configured vs needed
 
@@ -51,7 +53,7 @@
 | `PINATA_API_KEY` + `PINATA_SECRET_API_KEY` | IPFS pinning (proof-of-existence) | ✅ configured |
 | `GROQ_API_KEY` | AI KPI extraction | ✅ configured |
 | `ALCHEMY_RPC_URL` | Polygon Amoy RPC gateway — required for **real on-chain commits** | ✅ configured (Alchemy, Amoy network — see [`keys-and-accounts.md`](keys-and-accounts.md)) |
-| `CHAIN_PRIVATE_KEY` | Gas-paying wallet that finalizes oracle verdicts | ✅ configured — testnet wallet `0x9844D8C9…dcd56` (key in `backend/.env` + `~/.esgeval/chain_wallet.json`) |
+| `CHAIN_PRIVATE_KEY` | Gas-paying wallet that finalizes oracle verdicts | ✅ configured — testnet wallet `0x9844D8C9…dcd56` (key in `backend/.env` + `~/.esgeval/chain_wallet.json`). **Low balance after the 2026-10-23 e2e (~0.003 POL)** — top up from an Amoy faucet before the next approval |
 | `CONTRACT_ADDRESS` | Deployed `ESGRegistry` address | ✅ **deployed** — `0x273e78A5f9D8D8e05f1118Df0b5a76B00b8c1358` (Polygon Amoy) |
 | `ADMIN_ADDRESSES` | Wallets that bootstrap as `admin` (non-removable; grants supersede the auditor allowlist). Additional admins are granted at runtime in-app (`/roles` → Administrators) | ✅ configured (2 dev wallets) — set to the real oracle authority in production |
 | `JWT_SECRET` | Signs session JWTs (HS256) | ✅ 32 random bytes (was the dev default) — keep it out of git, rotate on a shared deployment |
@@ -63,7 +65,7 @@
 | — PostgreSQL credentials | local container | ✅ built-in defaults |
 | 🟡 *Optional future:* Polyscan API key (tx verification UI), SendGrid/Resend (notifications), Infura/QuickNode (RPC redundancy) | enhancement | Not required for the prototype |
 
-**To enable true immutability:** set `ALCHEMY_RPC_URL`, `CHAIN_PRIVATE_KEY`, `CONTRACT_ADDRESS` in `backend/.env` (copy from `backend/.env.example`).
+**To keep commits live:** all three (`ALCHEMY_RPC_URL`, `CHAIN_PRIVATE_KEY`, `CONTRACT_ADDRESS`) are configured; the only operational requirement is a funded gas wallet. The commit path now refuses to send a transaction the wallet cannot afford and reports the exact shortfall.
 
 ## 5. Completed milestones
 
@@ -88,49 +90,64 @@
 - **Audit Dashboard crash caught by the boundary (2026-10-22)** — after the IPFS-link refactor the Audit Dashboard hit `PINATA_GATEWAY is not defined`: the constant had been removed but one usage survived, and the **dev server was serving a stale transform** of the file. The ErrorBoundary did its job (a clean panel with *Reload* instead of a white page). Three gaps closed so it cannot recur: (a) **`npm test` now runs the linter** (`oxlint --deny-warnings`), and `eslint/no-undef` flags a used-but-undefined identifier — verified by re-introducing the bug on purpose; (b) the **render smoke test now renders every screen in four identities** (signed out · auditor · admin · password participant), so role-specific branches are covered instead of only the signed-out gate; (c) a **stale dev-server transform** is cleared by restarting the frontend container. The four pages that link a CID now share one helper (`frontend/src/lib/ipfs.js`) instead of a constant each. 53/53 frontend tests, 110/110 backend, 0 lint warnings.
 - **Users & Roles made useful + UI text cleanup (2026-10-20)** — the page looked empty for auditors: the account list was only fetched for admins, so the *Accounts* tab always showed "No accounts yet" even though the signed-up account existed (the user's own self-registered account, id 11). Now `GET /users` is readable by **auditors** (email addresses stripped for them — `email: null`; every write stays admin-only), the account list loads for auditors too, and the tab bar shows **live counts** (Auditors 2 · Admins 2 · Accounts 1). The role explainer became a **collapsible** panel, empty states now say what to do next, and read-only notices are one line. Copy trimmed across the app (~40%): login page (the three role cards became a single line), every page description, the Overview action cards and the 4-step flow, the audit banner and the KPI-registry blurb. Verified live: auditor session sees the account, participant still gets 403; **96/96 backend tests, 23/23 frontend tests, 0 lint warnings**.
 
+- **Audit workflow + lockdown (2026-10-23)** — the auditor is no longer limited to approve-or-leave-queued. `POST /audit/correct` fixes a mis-extracted KPI (validated against the 39-KPI registry, original snapshot preserved, every change attributed with note/wallet/time, score recomputed deterministically); `POST /audit/reject` closes a submission with a reason (terminal, never on-chain); `POST /audit/prepare/{id}` pins the **verdict manifest** to IPFS — final/original metrics, corrections, score breakdown, extraction mode/model, reporting period — and returns the exact message to sign. The message gained a `Verdict: {cid}` line, so the EIP-191 signature stored on-chain commits to the complete explanation, not just the score. Corrections clear the manifest, so a stale signature can never be replayed. `reporting_period` is now persisted (it was accepted by the form, pinned, then dropped); `/reports` and `/report/{id}` require a session with participant scoping; `/history` chain reads are enriched by CID with tx hash/period/manifest/metrics. The gas planner was fixed after a live failure: the RPC's 33 gwei suggested tip × the 1.3× buffer exceeded the wallet; it now uses 1.05× + 10k gas, falls back to Amoy's 25 gwei network floor when needed, and returns a clean 502 naming the shortfall. New coverage: audit corrections/manifest (9), auth gates (6), duplicate-CID precheck + gas planner (4). **Live:** 139 backend / 53 frontend / 0 lint; `E2E-AUDIT` #31 committed `0x18684ff9…2090` and its signature re-verified from chain + IPFS; `E2E-REJECT` #32 terminal. The contract is unchanged — the manifest CID travels inside the auditor's signature.
+
 ## 6. Gaps & next steps
 
 1. **Third-party ingestion API** — `POST /api/submit` (JSON/CSV from ERP/HR) + API-key authentication. *(whitepaper §5.1, §6)*
 2. **Real chain enablement — ✅ done (2026-10-20)** — `ESGRegistry` is deployed on Polygon Amoy (`0x273e78A5…c1358`), all three keys are set, and an on-chain commit was verified end-to-end (tx `0x093dd43c…834cc`, read back from the contract). *Workflow steps 4 & 7 are green.*
 3. **Comparison tooling** — per-company history + peer comparison for investors/regulators. *(Phase 2)*
 4. **CSV upload endpoint** — emissions/energy logs. *(§5.1)*
-5. **Regulator tools & AI explainability** (Phase 3) — which KPI dragged the score, per-KPI benchmark context.
-6. **Auth hardening (partly done)** — done: username/password path with salted PBKDF2 hashing, password policy, lockout, enumeration-safe errors, wallet-only approval, non-removable bootstrap admin, last-admin protection. Still open: revocation list / short-TTL auditor tokens so allowlist changes take effect immediately; MFA for admins; bind `company_id` to a wallet (company identity); DAO-style governance of the allowlist. *(§11, future)*
+5. **Regulator tools & AI explainability** (Phase 3) — the **signed verdict manifest + score breakdown** is now the foundation (anyone can fetch the exact metrics, corrections and scoring inputs from IPFS and verify the signature against the chain). Still open: per-KPI source evidence (page/quote from the PDF), a downloadable regulator receipt, and a human-readable explanation panel.
+6. **Auth hardening (partly done)** — done: username/password path with salted PBKDF2 hashing, password policy, lockout, enumeration-safe errors, wallet-only approval, non-removable bootstrap admin, last-admin protection, **participant scoping + auth-gated unverified reports (2026-10-23)**. Still open: revocation list / short-TTL auditor tokens so allowlist changes take effect immediately; MFA for admins; bind `company_id` to a wallet (company identity); DAO-style governance of the allowlist. *(§11, future)*
 7. **Multi-pass extraction for very large reports** — raise recall beyond the ~22k-char single-request window (8k/TPM free-tier cap) for 200k+-char documents: several paced calls over disjoint sections, merged with the existing first-non-zero-wins logic. *(surfaced by the Infosys test — remaining misses were outside the window, not absent from the report)*
-8. **Production deployment hardening** — TLS + pinned `TRUSTED_ORIGINS`, `JWT_SECRET` from a secret manager, Docker secrets instead of `.env` on disk, Alembic migrations instead of the self-healing DDL, background worker for the long LLM extraction (today it runs inside the request), structured logs + request IDs, DB backups, CI on the pytest suite. The auth-specific half of this list is in `docs/auth.md` §8.
+8. **Production deployment hardening** — TLS + pinned `TRUSTED_ORIGINS`, `JWT_SECRET` from a secret manager, Docker secrets instead of `.env` on disk, Alembic migrations instead of the self-healing DDL, background worker for the long LLM extraction (today it runs inside the request), structured logs + request IDs, DB backups, CI on the pytest suite, and **a monitored, funded oracle gas wallet** (the Amoy wallet is nearly empty after the 2026-10-23 e2e; the commit path now fails with an explicit shortfall instead of a generic 502). The auth-specific half of this list is in `docs/auth.md` §8.
 
 ## 7. Demo data (current runtime DB)
 
-**Curated demo set (2026-10-20, for the client video):** three rows that tell
-the whole story, nothing else in the queue.
+**Current runtime set (re-verified live 2026-10-23):**
 
-| # | Company | State | Why it is there |
+| # | Company | State | Note |
 |---|---|---|---|
-| **#15** | NOVA | `AWAITING_AUDIT` · single_pass · score 67 | the report to **approve live on camera** (its CID is deliberately *not* logged on-chain — the contract rejects a CID twice) |
-| **#24** | INFY24 | `AWAITING_AUDIT` · **rag** · score 38 | the **real 77-page Infosys report** (12 KPIs, pillar-fair retrieval) — the "we handle real annual reports" evidence |
-| **#28** | HELIOS | **`VERIFIED` on-chain** · rag · score 68 | the **proof record** — tx `0x62a08869…b6a9b` on Polygon Amoy, readable from the contract via `/history/HELIOS` |
+| **#15** | NOVA | `AWAITING_AUDIT` · single_pass · 67 | **Un-approvable:** its CID (`QmZNZvNm…`) is already logged by #29. Reject it or upload a revised document. |
+| **#24** | INFY24 | **`VERIFIED`** · rag · 38 | The real 77-page Infosys FY25 report (12 KPIs, pillar-fair retrieval); tx `0x9468fc41…3eae`. |
+| **#28** | HELIOS | **`VERIFIED`** · rag · 68 | Proof record; tx `0x62a08869…b6a9b`, readable via `/history/HELIOS`. |
+| **#29** | SAMPLE-COMPANY | **`VERIFIED`** · single_pass · 67 | tx `0x865b3d6a…9d20`. |
+| **#30** | SAMPLE-COMPANY | `AWAITING_AUDIT` · rag · 68 | **Un-approvable:** duplicate of the HELIOS CID (`QmZWB8TE…`). Reject it or upload a revised document. |
+| **#31** | E2E-AUDIT | **`VERIFIED`** · single_pass · 69 | Audit-workflow proof: corrected 412,000 → 100,000 tCO2e, score 68 → 69, period `FY2026-E2E`, manifest `QmVAmisec…`, tx `0x18684ff9…2090`. |
+| **#32** | E2E-REJECT | **`REJECTED`** · single_pass · 68 | Reject-path proof; reason recorded, never on-chain. |
 
-Auditor allowlist: one live wallet (`0x98d8…b7e`, "Lead auditor (demo)"); the
-retired demo-auditor row was removed (its key was lost in a `/tmp` cleanup, so
-it could never have approved). One password account (`impossibleclone`,
-participant). Zero runtime admins (two bootstrap admins via `ADMIN_ADDRESSES`).
+- **Allowlist:** one wallet — `0x98d8…b7e` ("Lead auditor (demo)"). The gas
+  wallet `0x9844…dcd56` is **not** an auditor; the 2026-10-23 e2e used a
+  server-minted wallet session for it (test-only, not a production login).
+- **Accounts:** one password account (`impossibleclone`, participant).
+- **Admins:** two bootstrap wallets (`ADMIN_ADDRESSES`), zero runtime admins.
+- **Gas wallet:** `0x9844…dcd56`, **0.002956 POL** after tx `0x18684ff9…2090`
+  (nonce 6). Future approvals need a faucet top-up; the commit path now returns
+  an explicit 502 with the shortfall instead of a generic failure.
+- **Schema:** `esg_reports` carries `reporting_period`, `verdict_cid`,
+  `audit_note`, `original_metrics`, `corrections`, `reviewed_at` (self-healing
+  migration verified live).
 
-Earlier rows (NOVA #1, SMPL, MYCOMPANY, RCHK2, FYP, EVERGREEN, NOVA39, FYP39,
-WMK, the INFOSYS/INFY tuning rows, the old INFY24 #22/#23) were pruned from the
-runtime DB on 2026-10-20 to leave a clean demo dataset — their content is
-described in the dated milestones below and remains in the git history.
+**Queue cleanup still recommended:** #15 and #30 are duplicate CIDs that the
+contract will refuse (the precheck now returns 409 before signing). Reject
+them, or upload revised documents, so the demo queue contains only auditable
+reports.
 
-Historical rows from the earlier phases (kept here for the record, no longer in
-the runtime DB):
+Historical notes:
 
-RAG-path smoke rows from 2026-09-30: NOVA #17 (single-pass, 67, 36/39 KPIs), HELIOS #19 (RAG with coverage guarantee, 68, **39/39 KPIs exact**). Superseded row #18 was removed.
-
-Snapshot re-verified live on 2026-10-02 (stack recreated after ~45h downtime): **18 reports — 17 `AWAITING_AUDIT`, 1 `VERIFIED`** · **2 auditors** (Demo Auditor + user wallet) · **1 bootstrap admin, 0 runtime admins** · `admins` table present via self-healing migration. Pipeline, `/health`, frontend and admin APIs all healthy after restart.
-
-Real-report test on 2026-10-02: the user's **Infosys FY25 ESG report** (`sample_reports/infosys-esg-report-2024-25.pdf`, 77 pages / 274k chars) ran live twice — **#22** pre-hardening-fix (100s, **5 KPIs** nonzero, score 33) and **#23** post-fix (55s, **9 KPIs** nonzero, score 34). Both `AWAITING_AUDIT`, `extraction_mode: rag`, pinned to IPFS. The 32 MB PDF stays out of git; the sample dir itself is tracked.
-
-S/G follow-up on 2026-10-02: after **pillar-fair retrieval**, **#24** extracted **12 KPIs** non-zero (E 3 · S 6 · **G 3**, up from G 1) in 71s, provisional score **38**, implied final **51**. The report genuinely lacks many E metrics (tech/services company) but carries the S/G data — a probe confirmed training hours, CSR/charitable donations, health coverage, governance policies, whistleblower policy, data privacy, risk management are all discussed in the text; the single-call 22k-char window (8k/TPM free-tier cap) is the remaining recall ceiling, not the report contents.
-
-**Current runtime state (re-verified 2026-10-20, after the demo-data cleanup):** **3 reports — 2 `AWAITING_AUDIT` (NOVA #15, INFY24 #24), 1 `VERIFIED` (HELIOS #28, on-chain tx `0x62a08869…b6a9b`)** · **1 auditor** (0x98d8…b7e) · **2 bootstrap admins, 0 runtime admins** · **1 account** · pipeline healthy (`/health` ok, **chain_configured: true**, IPFS + Groq configured, embeddings warm).
-
-RBAC demo state: `ADMIN_ADDRESSES` (in `backend/.env`) now carries **two bootstrap dev wallets** — the original `0xe37…c961` (its key file was lost to a system `/tmp` cleanup on 2026-10-20; harmless unless it was imported into MetaMask) plus a **fresh 2026-10-20 wallet** whose key is stored at `~/.esgeval/dev_admin_key.txt` (mode 600, outside the repo *and* outside `/tmp`). Verified live after the restore: nonce → sign → verify mints `role=admin`, `/system/status` → 200 (`/tmp/opencode/admin_login_check.py`). The `auth_nonces`, `auditors` and `admins` tables exist via self-healing migration. The allowlist still holds the seeded **Demo Auditor** (`0x9013…c5c6`) and the user's own wallet — but the Demo Auditor's *key* was lost to the same cleanup, so either approve live from the user's MetaMask (already auditor) or add a fresh auditor with a known key from **Users & Roles → Add auditor** using an admin session. Manage roles in-app (`/roles`) or via `GET/POST/DELETE /auditors` + `/admins`; role changes apply after sign-out/sign-in (role is baked into the JWT). Historical live e2e runs (auth **18/18**, admin all-checks) created temporary `AUTHTEST` reports (#20, #21) and throwaway auditors/admins during verification; those artifacts were deleted afterwards, and the one-off scripts themselves lived in `/tmp/opencode` (since cleaned — their check results remain recorded in §5).
+- Earlier rows (NOVA #1, SMPL, MYCOMPANY, RCHK2, FYP, EVERGREEN, NOVA39,
+  FYP39, WMK, the INFOSYS/INFY tuning rows, the old INFY24 #22/#23) were pruned
+  on 2026-10-20; their content remains in the dated milestones above and in git
+  history.
+- RAG smoke rows from 2026-09-30: NOVA #17 (single-pass, 67, 36/39 KPIs) and
+  HELIOS #19 (coverage-guaranteed RAG, 68, 39/39 exact); #18 was removed.
+- Infosys FY25 real-report test (2026-10-02): #22 pre-fix (5 KPIs, score 33)
+  and #23 post-fix (9 KPIs, score 34); pillar-fair retrieval then produced #24
+  (12 KPIs, score 38, implied final 51). The 32 MB PDF is not tracked.
+- 2026-10-02 snapshot (superseded): 18 reports (17 awaiting, 1 verified),
+  2 auditors, 1 bootstrap admin, 0 runtime admins.
+- The 2026-10-20 RBAC snapshot is superseded by the current set above. The dev
+  admin key remains at `~/.esgeval/dev_admin_key.txt` (mode 600); roles are
+  changed in-app and apply after sign-out/sign-in (the role is baked into the
+  JWT).

@@ -21,11 +21,12 @@ Both identity types carry a **role**, and both are managed from the app
 (**Users & Roles**, `/roles`).
 
 > **Why the split?** Approving a report is a *cryptographic* act: the verdict is
-> signed with the auditor's wallet, and that signature is what the chain and
-> the public ledger attest to. A password account has no key to sign with, so
-> it can never approve — separation of duties by construction, not by policy.
-> Conversely, company staff who only upload reports should not be forced to
-> install a browser extension and manage a seed phrase.
+> signed with the auditor's wallet, and that signature — which now commits to
+> the IPFS verdict manifest — is what the chain and the public ledger attest to.
+> A password account has no key to sign with, so it can never approve —
+> separation of duties by construction, not by policy. Conversely, company staff
+> who only upload reports should not be forced to install a browser extension
+> and manage a seed phrase.
 
 **Rule of thumb:** if the person must *approve* or *attest*, they need a wallet.
 If they only *use* the platform, a username account is enough.
@@ -37,12 +38,14 @@ If they only *use* the platform, a username account is enough.
 | Role | How you get it | Can do |
 |---|---|---|
 | `admin` | bootstrapped in `ADMIN_ADDRESSES` env **or** granted at runtime by another admin (`POST /admins`, or the **Administrators** tab) | everything, including managing auditors, admins and accounts |
-| `auditor` | **wallet** added by an admin (`POST /auditors`, the **Auditor allowlist** tab) | approve reports (`POST /audit/approve`), view allowlists |
-| `participant` | default for any new identity (new wallet, new account, self-registration) | upload reports (`POST /report`), submit forms (`POST /submit_form`), read public data, see their own submissions |
+| `auditor` | **wallet** added by an admin (`POST /auditors`, the **Auditor allowlist** tab) | prepare/correct/reject/approve reports (`/audit/*`), view allowlists |
+| `participant` | default for any new identity (new wallet, new account, self-registration) | upload reports (`POST /report`), submit forms (`POST /submit_form`), see their own submissions, read verified public data |
 
 Roles resolve deterministically: **admin > auditor > participant**. Admin is
-the only superset role. Public GET endpoints (history, `/kpis`, `/health`)
-stay anonymous — the public ledger is a feature, per the whitepaper.
+the only superset role. The verified public ledger (`/history*`), `/kpis` and
+`/health` stay anonymous — that is a feature, per the whitepaper. **Unverified
+company data does not:** `/reports` and `/report/{id}` require a session, and a
+participant can only see their own records.
 
 Password accounts may hold **`participant`** or **`admin`** only. The `auditor`
 role is deliberately refused for them (the API answers `400` with that
@@ -144,13 +147,17 @@ username; the backend refuses any signing action for such a session
 - `require_auth` — 401 without a valid JWT.
 - `require_roles("auditor")` — 403 unless auditor (admins always pass).
 - `require_roles("admin")` — allowlist / account management only.
-- `require_wallet` — 403 for a password session (signing actions only).
+- `require_wallet` — 403 for a password session (wallet-backed review actions:
+  prepare/correct/reject/approve).
 - `identity_label` — the audit-trail identity of a session (username or wallet),
   stored in `esg_reports.submitted_by`.
 
 | Endpoint | Gate |
 |---|---|
 | `POST /report`, `POST /submit_form` | any authenticated identity (submitter recorded as `submitted_by`) |
+| `GET /reports`, `GET /report/{id}` | any authenticated identity; participants only see their own records (verified records are readable by any signed-in user) |
+| `GET /history*`, `GET /kpis`, `GET /health` | public (no token) |
+| `POST /audit/prepare/{id}`, `/audit/correct`, `/audit/reject` | `auditor` role **and** a **wallet** session |
 | `POST /audit/approve` | `auditor` role **and** a **wallet** session **and** the session wallet must equal the signing wallet in the approval payload |
 | `GET/POST/DELETE /auditors` | view: auditor/admin · write: admin |
 | `GET/POST/DELETE /admins` | view: auditor/admin · write: admin (bootstrap env admins are not removable → 409) |
@@ -159,8 +166,10 @@ username; the backend refuses any signing action for such a session
 | `POST /auth/register`, `POST /auth/login` | public (toggleable) |
 
 The `session wallet == signing wallet` rule on audit approval stops a signed
-payload from being replayed by a different logged-in wallet — the oracle
-identity is the person in the allowlist.
+payload from being replayed by a different logged-in wallet; because the
+signature also binds the verdict manifest CID, a stale verdict cannot be
+replayed after a correction. The review actions (`prepare`/`correct`/`reject`)
+require a wallet session for the same reason: they change or attest the verdict.
 
 Roles are baked into the JWT at sign-in, so **a role change needs a sign-out
 and sign-in** to take effect (the UI says so on every screen that changes
@@ -216,9 +225,11 @@ MetaMask** — the app uses the account MetaMask reports as selected
   address or username), role badge, sign out. The token lives in
   `localStorage`, attached to every request by an axios interceptor
   (`frontend/src/lib/auth.js`); a 401 clears it.
-- Upload/Form pages disable submit until signed in.
+- Upload/Form pages disable submit until signed in; **Submissions** shows a
+  sign-in gate (unverified data is private) and surfaces rejected/corrected
+  states with the auditor's note.
 - Audit dashboard is gated to allowlisted auditors; a password session sees a
-  clear "Wallet sign-in required to approve" notice instead of a dead button.
+  clear "Wallet sign-in required to review" notice instead of a dead button.
   The **Users & Roles** page (`/roles`) is admin-managed (read-only for
   auditors) and manages the auditor allowlist, the runtime admin list and
   username accounts in one screen.
@@ -229,8 +240,9 @@ MetaMask** — the app uses the account MetaMask reports as selected
   integration/config picture; everyone gets the public `/health` baseline).
   Secrets are never rendered — only whether each capability is configured.
 - `POST /audit/approve` still requires the MetaMask wallet signature over the
-  report payload (unchanged), and now *also* the session JWT — both must be
-  the same wallet.
+  report payload (now including the verdict manifest CID), and *also* the
+  session JWT — both must be the same wallet. Corrections and rejections also
+  require a wallet session and are attributed in the audit trail.
 - **MetaMask connection** is centralized in `connectSigner()`
   (`frontend/src/lib/auth.js`): it checks `eth_accounts` **first** and only
   sends the `eth_requestAccounts` prompt when the origin is not yet approved
@@ -250,7 +262,7 @@ The prototype is honest about its scope. Before a real deployment:
 
 | # | Item | Current state | Target |
 |---|---|---|---|
-| 1 | `JWT_SECRET` | dev default in `.env` | random 32+ bytes from a secret manager; rotate = sign everyone out |
+| 1 | `JWT_SECRET` | generated 32-byte secret in `backend/.env` (not committed) | move to a secret manager; rotate = sign everyone out |
 | 2 | Token revocation | stateless JWT, role frozen at sign-in | short-lived access token + refresh token, or a revocation list |
 | 3 | HTTPS | none (localhost HTTP) | TLS termination (reverse proxy) + `TRUSTED_ORIGINS` pinned to the real origin |
 | 4 | Rate limiting | per-account lockout only | IP/endpoint rate limit at the proxy, plus the account lockout here |

@@ -26,11 +26,12 @@ wallet-bound, role-scoped session.
      │  (Bearer JWT)
      ▼
  Auditor dashboard (React + MetaMask)
-     │  EIP-191 audit signature + allowlisted session (auditor role)
+     │  correct / reject (DB-only, attributed) ──► POST /audit/{correct,reject}
+     │  prepare ──► verdict manifest pinned to IPFS ──► POST /audit/prepare/{id}
+     ▼  MetaMask signs a message ending "Verdict: <manifest CID>"
+ POST /audit/approve ─► verify signature + manifest ─► ESGRegistry.sol ──► Polygon Amoy (Alchemy RPC)
      ▼
- POST /audit/approve ─► verify signature ─► ESGRegistry.sol ──► Polygon Amoy (Alchemy RPC)
-     ▼
- GET /history/{company} ─► read on-chain records (DB fallback) ──► investor/regulator dashboard
+ GET /history[/{company}] ─► read on-chain records (DB fallback, enriched by CID) ──► investor/regulator dashboard
 ```
 
 ## Stage 1 — Ingestion & immutability
@@ -60,32 +61,55 @@ wallet-bound, role-scoped session.
 
 ## Stage 3 — Oracle (human verification)
 
-- An **allowlisted** auditor (`auditors` table, admin-managed) reviews
-  extracted KPIs + score in the React dashboard and approves with a MetaMask
-  signature (EIP-191 personal sign).
+- An **allowlisted** auditor (`auditors` table, admin-managed) reviews the
+  extracted KPIs and the deterministic score in the React dashboard. The review
+  is a workflow, not a binary approve:
+  - `POST /audit/correct` fixes a mis-extracted KPI, preserves the original AI
+    metrics, recomputes the score deterministically and logs every change with
+    a note and the auditor's wallet;
+  - `POST /audit/reject` closes a submission with a reason (terminal,
+    attributed, nothing on-chain);
+  - `POST /audit/prepare/{id}` pins a **verdict manifest** to IPFS — final and
+    original metrics, corrections, score breakdown, extraction mode/model and
+    reporting period — and returns the exact EIP-191 message;
+  - `POST /audit/approve` verifies the signature over that message and commits.
+- The signed message ends with `Verdict: {manifest_cid}`, so the on-chain
+  signature commits to the full verdict, not just score + document. A
+  correction clears the prepared manifest, so a stale verdict cannot be signed;
+  a duplicate document CID is rejected before the signature is requested.
 - `POST /audit/approve` requires the `auditor` role **and** that the session
-  wallet equals the signing wallet in the payload, then verifies the recovered
-  signer matches before anything is committed (`backend/app/api/audit.py`).
-- The submitter (`submitted_by`) and extraction strategy (`extraction_mode`)
-  are persisted on each report for a complete audit trail.
+  wallet equals the signing wallet in the payload (case-insensitive), then
+  verifies the recovered signer before anything is committed
+  (`backend/app/api/audit.py`, `backend/app/services/audit_workflow.py`).
+- The submitter (`submitted_by`), reporting period and extraction strategy
+  (`extraction_mode`) are persisted on each report for a complete audit trail.
 
 ## Stage 4 — Blockchain commitment
 
 - The verified payload (company, score, IPFS CID, auditor, signature) is committed
   to `ESGRegistry.sol` on **Polygon Amoy testnet** via an Alchemy RPC node
   (`backend/app/services/blockchain.py`, `contracts/src/ESGRegistry.sol`).
-- **Live**: deployed at `0x273e78A5f9D8D8e05f1118Df0b5a76B00b8c1358`, with an
-  on-chain commit verified end-to-end (tx `0x093dd43c…834cc`).
+- **Live**: deployed at `0x273e78A5f9D8D8e05f1118Df0b5a76B00b8c1358`; the first
+  commit was tx `0x093dd43c…834cc`, and the 2026-10-23 audit-workflow proof is
+  tx `0x18684ff9…2090` (score 69, verdict manifest `QmVAmisec…`), verified from
+  chain + IPFS alone.
 - Needs `ALCHEMY_RPC_URL`, `CHAIN_PRIVATE_KEY`, `CONTRACT_ADDRESS` in
   `backend/.env`; without them the API degrades gracefully (`onchain: false`).
+- The commit path estimates gas, keeps a tight 1.05× + 10k buffer, pays the
+  RPC's suggested tip when the wallet can afford it (otherwise Amoy's 25 gwei
+  floor), and refuses an underfunded wallet with an explicit 502 naming the
+  shortfall instead of a generic "chain commit failed".
 - Polygon is a **PoA chain**: its blocks carry a checkpoint inside `extraData`,
   so the POA formatter is injected into the web3 middleware stack
   (`_web3_client()`) — without it web3.py rejects every block.
 
 ## Stage 5 — Public retrieval
 
-- `GET /history/{company}` reads verified records straight from the smart
-  contract; falls back to the database when the chain is not configured.
+- `GET /history` is the anonymous, verified-only public index;
+  `GET /history/{company}` reads the company's records straight from the smart
+  contract (case-insensitive lookup, database fallback). Chain records are
+  enriched by CID with `tx_hash`, source, reporting period, verdict CID and
+  metrics, while the chain stays authoritative for score/CID/auditor/timestamp.
 
 ## Repository layout
 
@@ -110,7 +134,9 @@ progress.md         Whitepaper-coverage progress report
 - **RBAC identity layer** (`backend/app/services/auth.py` + `app/api/deps.py`):
   one-time nonce → EIP-191 signature → role-scoped JWT
   (admin > auditor > participant). Adds `submitted_by` provenance on reports.
-  Mutating endpoints are gated; public GETs stay anonymous.
+  Mutating endpoints are gated; the verified ledger (`/history*`) stays
+  anonymous, while `/reports` and `/report/{id}` require a session and scope
+  participants to their own submissions.
 - **Graceful degradation**: every external capability (Pinata, Groq, chain,
   embeddings) degrades to a safe fallback rather than breaking boot — see
   `backend/app/config.py` capability flags surfaced in `/health`.

@@ -57,7 +57,7 @@ backend startup and cached; the first large upload therefore does not stall.
 
 ```bash
 cd backend
-../.venv/bin/python -m pytest tests -q        # 119 tests, offline, fast
+../.venv/bin/python -m pytest tests -q        # 139 tests, offline, fast
 cd ../frontend
 npm test                                     # 53 tests (node:test + oxlint)
 npm run lint                                 # oxlint --deny-warnings — 0 warnings
@@ -73,8 +73,10 @@ npm run build                                # production bundle
 | `tests/test_extraction_salvage.py` | recovering partially-valid LLM structured output (`failed_generation`) |
 | `tests/test_auth.py` | nonce → EIP-191 sign → JWT, role resolution, allowlist, role gating |
 | `tests/test_accounts.py` | username/password accounts: hashing, policy, lockout, role gating, wallet-only approval |
+| `tests/test_audit_workflow.py` | KPI corrections, deterministic rescore, original-metric snapshot, verdict manifest, case-insensitive session wallet |
+| `tests/test_audit_security.py` | auth/role/ownership gates on prepare, correct, reject and approve |
 | `tests/test_error_sanitization.py` | no internal detail (URLs, secrets, key material, tracebacks) ever reaches a client |
-| `tests/test_blockchain.py` | the Polygon PoA middleware, chain-skip guards, the audit message |
+| `tests/test_blockchain.py` | the Polygon PoA middleware, chain-skip guards, the manifest-bound audit message, duplicate-CID precheck, gas/fee planner |
 | `tests/test_upload_limits.py` | oversized uploads are rejected with 413 (the limit is real, not a label) |
 | `tests/test_public_ledger.py` | the public index, the case-insensitive company lookup, the `/ipfs/{cid}` redirect |
 | `tests/test_ipfs_pinning.py` | pin health: is a document still retrievable, and can it be re-pinned (same CID) |

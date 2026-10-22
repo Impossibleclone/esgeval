@@ -32,11 +32,33 @@ FormMetrics = create_model("FormMetrics", **_metric_fields(required=False))  # t
 
 
 class AuditApproval(BaseModel):
-    """Payload submitted by the auditor after signing with MetaMask."""
+    """Payload submitted by the auditor after signing with MetaMask.
+
+    ``manifest_cid`` is the IPFS CID of the verdict manifest returned by
+    ``POST /audit/prepare/{report_id}``. It is part of the signed message, so
+    the signature commits to the full verdict — values, corrections and
+    scoring provenance — not only to the final number.
+    """
 
     report_id: int
     auditor_address: str
     signature: str
+    manifest_cid: str = Field(min_length=1, description="CID returned by /audit/prepare")
+
+
+class AuditReject(BaseModel):
+    """An auditor's rejection of a submission (internal, not on-chain)."""
+
+    report_id: int
+    reason: str = Field(min_length=5, max_length=1000)
+
+
+class AuditCorrection(BaseModel):
+    """A human correction to one or more AI-extracted KPI values."""
+
+    report_id: int
+    corrections: dict[str, float] = Field(description="KPI key -> corrected value")
+    note: str = Field(min_length=5, max_length=1000, description="Why the values were changed")
 
 
 class FormSubmission(BaseModel):

@@ -19,6 +19,6 @@ Technical documentation for FYP-ESGEval — the Web2 + AI + Web3 ESG verificatio
 - **Stack:** FastAPI + SQLAlchemy + PostgreSQL · LangChain + Groq (LLM) · PyMuPDF (PDF text) · fastembed (local embeddings) · Pinata/IPFS · Web3.py + Polygon Amoy · React 19 + Vite + Ethers.
 - **On-chain:** `ESGRegistry` deployed on Polygon Amoy (`0x273e78A5…c1358`); verdicts are committed as real transactions and read back from the contract by `/history`.
 - **Run it:** `docker compose up` → frontend `http://localhost:5173`, API `http://localhost:8000`.
-- **Tests:** `cd backend && ../.venv/bin/python -m pytest tests -q` → 119 passing (no DB/network required for the suite). `cd frontend && npm test` → 53 passing (node:test + oxlint).
+- **Tests:** `cd backend && ../.venv/bin/python -m pytest tests -q` → 139 passing (no DB/network required for the suite). `cd frontend && npm test` → 53 passing (node:test + oxlint).
 - **Keys:** everything is configured and the chain is live — see [keys-and-accounts.md](keys-and-accounts.md).
 - **Committed:** `main` branch, local-first (do not push unless asked).

@@ -56,6 +56,7 @@ async def submit_form(
         score_breakdown=breakdown,
         submitted_by=identity_label(wallet),
         extraction_mode="single_pass",
+        reporting_period=(payload.reporting_period or "").strip() or None,
     )
     db.add(report)
     db.commit()
@@ -71,6 +72,7 @@ async def submit_form(
         "source": report.source,
         "extraction_mode": report.extraction_mode,
         "submitted_by": report.submitted_by,
+        "reporting_period": report.reporting_period,
         "submitted_at": (
             report.timestamp.isoformat() if report.timestamp else datetime.datetime.utcnow().isoformat()
         ),

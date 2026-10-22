@@ -25,6 +25,7 @@ export default function UploadPage() {
   const { user } = useAuth();
   const [file, setFile] = useState(null);
   const [companyId, setCompanyId] = useState('');
+  const [reportingPeriod, setReportingPeriod] = useState('');
   const [status, setStatus] = useState('idle');
   const [result, setResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -65,6 +66,7 @@ export default function UploadPage() {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('company_id', companyId);
+    if (reportingPeriod.trim()) formData.append('reporting_period', reportingPeriod.trim());
 
     try {
       setStatus('uploading');
@@ -111,21 +113,36 @@ export default function UploadPage() {
             </div>
 
             <div className="space-y-5 p-6">
-              {/* Company ID */}
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Company identifier
-                </label>
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  className="input-field"
-                  placeholder="e.g. AAPL, TSLA, NOVA"
-                  value={companyId}
-                  onChange={(e) => setCompanyId(e.target.value.toUpperCase())}
-                />
-                <p className="mt-1.5 text-[11px] text-slate-400">Used to store and query records on-chain.</p>
+              {/* Company ID + reporting period */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Company identifier
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    className="input-field"
+                    placeholder="e.g. AAPL, TSLA, NOVA"
+                    value={companyId}
+                    onChange={(e) => setCompanyId(e.target.value.toUpperCase())}
+                  />
+                  <p className="mt-1.5 text-[11px] text-slate-400">Used to store and query records on-chain.</p>
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Reporting period <span className="font-normal normal-case text-slate-400">· optional</span>
+                  </label>
+                  <input
+                    type="text"
+                    className="input-field"
+                    placeholder="e.g. FY2024, Q1 2025"
+                    value={reportingPeriod}
+                    onChange={(e) => setReportingPeriod(e.target.value)}
+                  />
+                  <p className="mt-1.5 text-[11px] text-slate-400">Recorded in the signed verdict manifest.</p>
+                </div>
               </div>
 
               {/* Dropzone */}
@@ -285,6 +302,9 @@ export default function UploadPage() {
                 <div>
                   <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">Company</p>
                   <p className={`text-lg font-bold ${scoreToneClasses}`}>{companyId || result.company_id}</p>
+                  {result.reporting_period && (
+                    <p className="text-[11px] font-medium text-slate-400">{result.reporting_period}</p>
+                  )}
                 </div>
                 <div>
                   <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">Report · pin</p>
