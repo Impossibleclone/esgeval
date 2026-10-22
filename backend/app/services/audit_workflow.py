@@ -25,7 +25,8 @@ from app.services.scoring import calculate_score
 KPI_BY_KEY = {k["key"]: k for k in KPIS}
 
 #: Increment when the manifest shape changes (old CIDs stay valid).
-MANIFEST_SCHEMA_VERSION = 1
+#: v2 adds the per-KPI page/quote evidence captured at ingestion.
+MANIFEST_SCHEMA_VERSION = 2
 
 
 class CorrectionError(ValueError):
@@ -127,6 +128,14 @@ def build_verdict_manifest(report) -> dict:
         "original_metrics": report.original_metrics,
         "corrections": report.corrections or [],
         "audit_note": report.audit_note,
+        # Additive in schema v2: the deterministic page/quote trail behind each
+        # extracted KPI. Reports ingested before this existed carry an explicit
+        # "not captured" marker rather than invented citations.
+        "evidence": getattr(report, "evidence", None) or {
+            "schema_version": 0,
+            "captured": False,
+            "reason": "Evidence capture was not enabled when this report was ingested.",
+        },
         "score": report.provisional_score,
         "score_breakdown": report.score_breakdown,
     }

@@ -11,12 +11,14 @@
 // account, an API key, or trusting our UI.
 
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
 import {
   Search, Globe, ShieldCheck, ExternalLink, FileText, Loader2, ScanSearch, Landmark,
-  CheckCircle2, AlertTriangle, RotateCcw, FileJson,
+  CheckCircle2, AlertTriangle, RotateCcw, FileJson, ReceiptText,
 } from 'lucide-react';
 import { PageHeader, ShortAddress, OnChainBadge } from '../components/ui';
+import { EvidenceSummary } from '../components/Evidence';
 import { scoreTone } from '../lib/score';
 import { ipfsUrl } from '../lib/ipfs';
 import { api } from '../lib/auth';
@@ -31,6 +33,9 @@ export default function PublicHistoryPage() {
   const [search, setSearch] = useState('');
   const [result, setResult] = useState(null);
   const [index, setIndex] = useState(null);
+  const [indexError, setIndexError] = useState('');
+  const [searchError, setSearchError] = useState('');
+  const [indexToken, setIndexToken] = useState(0);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
 
@@ -40,11 +45,11 @@ export default function PublicHistoryPage() {
     axios
       .get(`${API_URL}/history?limit=25`)
       .then((res) => mounted && setIndex(res.data))
-      .catch(() => {});
+      .catch((err) => mounted && setIndexError(toUserMessage(err, 'Could not load the public ledger.')));
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [indexToken]);
 
   const handleSearch = async (e) => {
     e.preventDefault();
@@ -53,12 +58,13 @@ export default function PublicHistoryPage() {
 
     setLoading(true);
     setSearched(true);
+    setSearchError('');
+    setResult(null);
     try {
       const res = await axios.get(`${API_URL}/history/${encodeURIComponent(company)}`);
       setResult(res.data);
     } catch (err) {
-      console.error(err);
-      setResult({ company_id: company, records: [], source: 'none' });
+      setSearchError(toUserMessage(err, 'Could not query the public ledger.'));
     } finally {
       setLoading(false);
     }
@@ -93,6 +99,13 @@ export default function PublicHistoryPage() {
           </button>
         </div>
       </form>
+
+      {searchError && (
+        <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-500" />
+          <p className="text-sm font-medium text-red-700">{searchError}</p>
+        </div>
+      )}
 
       {/* Search result */}
       {searched && result && (
@@ -155,6 +168,9 @@ export default function PublicHistoryPage() {
                           </div>
                         )}
                         <div>
+                          <EvidenceSummary evidence={record.evidence} captured={record.evidence_captured} />
+                        </div>
+                        <div>
                           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">IPFS CID</p>
                           <a
                             href={ipfsUrl(record.cid)}
@@ -207,12 +223,22 @@ export default function PublicHistoryPage() {
                       <div className="text-left sm:text-right">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Verified on</p>
                         <p className="mt-0.5 text-sm font-semibold text-slate-700">
-                          {record.timestamp ? new Date(record.timestamp).toLocaleDateString() : '—'}
+                          {record.verified_at ? new Date(record.verified_at).toLocaleDateString() : '—'}
                         </p>
                       </div>
                       <a href={ipfsUrl(record.cid)} target="_blank" rel="noopener noreferrer" className="btn-secondary !py-2 !text-xs">
-                        <FileText className="h-3.5 w-3.5" /> View source PDF
+                        <FileText className="h-3.5 w-3.5" /> View {record.source === 'form' ? 'source JSON' : 'source PDF'}
                       </a>
+                      {record.id && (
+                        <div className="flex flex-wrap gap-2 sm:justify-end">
+                          <Link to={`/receipt/${record.id}`} className="btn-secondary !py-2 !text-xs">
+                            <ReceiptText className="h-3.5 w-3.5" /> Receipt
+                          </Link>
+                          <Link to={`/verify/${record.id}`} className="btn-secondary !py-2 !text-xs">
+                            <ScanSearch className="h-3.5 w-3.5" /> Verify
+                          </Link>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </article>
@@ -235,7 +261,22 @@ export default function PublicHistoryPage() {
           )}
         </div>
 
-        {!index ? (
+        {indexError ? (
+          <div className="card flex flex-col items-center gap-3 px-6 py-10 text-center">
+            <AlertTriangle className="h-6 w-6 text-amber-500" />
+            <p className="text-sm font-medium text-slate-700">{indexError}</p>
+            <button
+              onClick={() => {
+                setIndex(null);
+                setIndexError('');
+                setIndexToken((value) => value + 1);
+              }}
+              className="btn-secondary !text-xs"
+            >
+              Retry
+            </button>
+          </div>
+        ) : !index ? (
           <div className="card flex items-center justify-center gap-2 p-10 text-sm text-slate-400">
             <Loader2 className="h-4 w-4 animate-spin" /> Loading…
           </div>
@@ -258,7 +299,11 @@ export default function PublicHistoryPage() {
                     <div className="min-w-0">
                       <p className="truncate font-mono text-sm font-semibold text-slate-800">{r.company_id}</p>
                       <p className="truncate text-[11px] text-slate-400">
-                        {r.timestamp ? new Date(r.timestamp).toLocaleDateString() : '—'}
+                        {r.verified_at
+                          ? `Verified ${new Date(r.verified_at).toLocaleDateString()}`
+                          : r.timestamp
+                            ? `Submitted ${new Date(r.timestamp).toLocaleDateString()}`
+                            : '—'}
                         {r.auditor_address && (
                           <>
                             {' · '}
@@ -277,7 +322,7 @@ export default function PublicHistoryPage() {
                       className="text-[11px] font-medium text-slate-500 underline-offset-2 hover:text-emerald-600 hover:underline"
                       title="Open the source document on IPFS"
                     >
-                      source PDF
+                      {r.source === 'form' ? 'source JSON' : 'source PDF'}
                     </a>
                     {r.tx_hash && (
                       <a
@@ -288,6 +333,16 @@ export default function PublicHistoryPage() {
                       >
                         <Landmark className="h-3 w-3" /> {r.tx_hash.substring(0, 10)}…
                       </a>
+                    )}
+                    {r.id && (
+                      <>
+                        <Link to={`/receipt/${r.id}`} className="text-[11px] font-medium text-slate-500 underline-offset-2 hover:text-emerald-600 hover:underline">
+                          receipt
+                        </Link>
+                        <Link to={`/verify/${r.id}`} className="text-[11px] font-medium text-slate-500 underline-offset-2 hover:text-emerald-600 hover:underline">
+                          verify
+                        </Link>
+                      </>
                     )}
                   </div>
                 </div>

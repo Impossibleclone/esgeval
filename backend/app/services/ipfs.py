@@ -25,6 +25,11 @@ from app.services.safe_errors import upstream_failure
 #: How long to wait for the gateway when checking a pin.
 GATEWAY_TIMEOUT = 30
 
+#: Pinata's gateway rejects some bare HTTP clients (403) while serving the same
+#: CID to a browser. A normal browser UA keeps manifest/verification reads
+#: working without a provider-specific SDK.
+GATEWAY_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; ESG-Eval/1.0)"}
+
 
 def pin_to_pinata(file_bytes: bytes, filename: str) -> str:
     """Pin a file to IPFS and return its CID. Degrades to a dummy CID when
@@ -72,12 +77,24 @@ def _gateway_url(cid: str) -> str:
 def fetch_from_gateway(cid: str) -> bytes | None:
     """Fetch the content behind a CID from the gateway (None if unavailable)."""
     try:
-        response = requests.get(_gateway_url(cid), timeout=GATEWAY_TIMEOUT)
+        response = requests.get(_gateway_url(cid), timeout=GATEWAY_TIMEOUT, headers=GATEWAY_HEADERS)
     except requests.RequestException:
         return None
     if response.status_code != 200 or not response.content:
         return None
     return response.content
+
+
+def fetch_json_from_gateway(cid: str) -> dict | None:
+    """Fetch and parse a JSON payload (a verdict manifest) from IPFS."""
+    content = fetch_from_gateway(cid)
+    if content is None:
+        return None
+    try:
+        payload = json.loads(content)
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return payload if isinstance(payload, dict) else None
 
 
 def pin_status(cid: str) -> dict:
@@ -90,7 +107,10 @@ def pin_status(cid: str) -> dict:
         return {"cid": cid, "resolvable": False, "size": None, "gateway_url": None}
     try:
         response = requests.head(
-            _gateway_url(cid), timeout=GATEWAY_TIMEOUT, allow_redirects=True
+            _gateway_url(cid),
+            timeout=GATEWAY_TIMEOUT,
+            allow_redirects=True,
+            headers=GATEWAY_HEADERS,
         )
         size = response.headers.get("Content-Length")
         return {

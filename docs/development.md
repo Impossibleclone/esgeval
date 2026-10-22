@@ -57,9 +57,9 @@ backend startup and cached; the first large upload therefore does not stall.
 
 ```bash
 cd backend
-../.venv/bin/python -m pytest tests -q        # 139 tests, offline, fast
+../.venv/bin/python -m pytest tests -q        # 169 tests, offline, fast
 cd ../frontend
-npm test                                     # 53 tests (node:test + oxlint)
+npm test                                     # 65 tests (node:test + oxlint)
 npm run lint                                 # oxlint --deny-warnings — 0 warnings
 npm run build                                # production bundle
 ```
@@ -74,6 +74,9 @@ npm run build                                # production bundle
 | `tests/test_auth.py` | nonce → EIP-191 sign → JWT, role resolution, allowlist, role gating |
 | `tests/test_accounts.py` | username/password accounts: hashing, policy, lockout, role gating, wallet-only approval |
 | `tests/test_audit_workflow.py` | KPI corrections, deterministic rescore, original-metric snapshot, verdict manifest, case-insensitive session wallet |
+| `tests/test_evidence.py` | page-aware PDF extraction, value-near-keyword matching, quotes/confidence, zero and unmatched gaps, form/scanned/old-report “not captured” states |
+| `tests/test_comparison.py` | reporting-period parsing/order/dedupe, score and KPI trends, same-period peer cohorts, industry context, honest limitations |
+| `tests/test_regulator.py` | receipt construction and canonical digest, verified-only 404s, manifest/signature/on-chain checks, warn-vs-fail semantics |
 | `tests/test_audit_security.py` | auth/role/ownership gates on prepare, correct, reject and approve |
 | `tests/test_error_sanitization.py` | no internal detail (URLs, secrets, key material, tracebacks) ever reaches a client |
 | `tests/test_blockchain.py` | the Polygon PoA middleware, chain-skip guards, the manifest-bound audit message, duplicate-CID precheck, gas/fee planner |

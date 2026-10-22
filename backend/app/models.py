@@ -37,6 +37,7 @@ TABLE_COLUMN_DDL = {
         "original_metrics": "JSON",
         "corrections": "JSON",
         "reviewed_at": "TIMESTAMP",
+        "evidence": "JSON",
     },
     "auth_nonces": {
         "id": "SERIAL PRIMARY KEY",
@@ -110,7 +111,12 @@ class ESGReport(Base):
     audit_note = Column(String, nullable=True)  # rejection reason or correction note
     original_metrics = Column(JSON, nullable=True)  # snapshot before auditor corrections
     corrections = Column(JSON, nullable=True)  # [{key, from, to, note, by, at}]
-    reviewed_at = Column(DateTime, nullable=True)  # last reject/correct action
+    reviewed_at = Column(DateTime, nullable=True)  # last review, correction, rejection or approval action
+    #: Deterministic per-KPI source evidence captured at ingestion: page number,
+    #: quoted sentence and whether the extracted value was found verbatim. Null
+    #: on reports ingested before evidence capture existed — older rows are
+    #: labelled "evidence not captured" rather than back-filled with guesses.
+    evidence = Column(JSON, nullable=True)
 
 
 class AuthNonce(Base):

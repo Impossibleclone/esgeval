@@ -16,13 +16,43 @@ from app.services.kpi_registry import KPIS
 _FAILED_GENERATION_RE = re.compile(r"""['"]failed_generation['"]\s*:\s*'(.*?)'""", re.DOTALL)
 
 
-def extract_pdf_text(file_bytes: bytes) -> str:
-    """Return the raw text of a PDF document (pure text; scans extract nothing)."""
+def extract_pdf_pages(file_bytes: bytes) -> list[dict]:
+    """Return the text of a PDF, one entry per page (1-based page numbers).
+
+    Keeping page boundaries is what makes per-KPI source evidence possible:
+    the extracted KPI can be tied back to a page and a quoted sentence. The
+    character offsets are relative to the concatenated document text, so the
+    existing extraction pipeline (which only sees that flat string) is
+    unchanged.
+    """
     doc = fitz.open(stream=file_bytes, filetype="pdf")
     try:
-        return "".join(page.get_text() for page in doc)
+        pages = []
+        offset = 0
+        for number, page in enumerate(doc, start=1):
+            text = page.get_text()
+            pages.append(
+                {
+                    "page": number,
+                    "text": text,
+                    "start": offset,
+                    "end": offset + len(text),
+                }
+            )
+            offset += len(text)
+        return pages
     finally:
         doc.close()
+
+
+def extract_pdf_text(file_bytes: bytes) -> str:
+    """Return the raw text of a PDF document (pure text; scans extract nothing).
+
+    The concatenation is deliberately unchanged (no page separators) so the
+    extraction schemas, RAG chunking and scoring see exactly what they saw
+    before page-aware evidence was introduced.
+    """
+    return "".join(page["text"] for page in extract_pdf_pages(file_bytes))
 
 
 def _pillar_grouping() -> str:

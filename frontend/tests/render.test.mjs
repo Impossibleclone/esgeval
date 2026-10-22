@@ -52,6 +52,9 @@ const SCREENS = [
   '/src/pages/KpiRegistryPage.jsx',
   '/src/pages/SystemStatusPage.jsx',
   '/src/pages/PublicHistoryPage.jsx',
+  '/src/pages/ComparisonPage.jsx',
+  '/src/pages/VerifyPage.jsx',
+  '/src/pages/ReceiptPage.jsx',
 ];
 
 // The same screen behaves differently per role, and a crash can hide in a

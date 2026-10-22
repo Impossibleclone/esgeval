@@ -32,22 +32,59 @@ def load_contract_abi() -> list | None:
         return None
 
 
+def build_audit_message_from_values(
+    report_id: int,
+    company_id: str,
+    score: int,
+    cid: str,
+    verdict_cid: str | None = None,
+) -> str:
+    """The exact message signed by the auditor, from raw values.
+
+    Useful for independent verification of an on-chain record or an IPFS
+    manifest without a database row.
+    """
+    lines = [
+        "ESG Audit Approval",
+        f"Report ID: {report_id}",
+        f"Company: {company_id}",
+        f"Score: {score}",
+        f"CID: {cid}",
+    ]
+    if verdict_cid:
+        lines.append(f"Verdict: {verdict_cid}")
+    return "\n".join(lines)
+
+
 def build_audit_message(report: ESGReport, verdict_cid: str | None = None) -> str:
     """The exact message the frontend signs with MetaMask. Keep in sync.
 
     When ``verdict_cid`` is supplied (the normal path), the signature commits
     to the IPFS-pinned verdict manifest as well as the score and document.
     """
-    lines = [
-        "ESG Audit Approval",
-        f"Report ID: {report.id}",
-        f"Company: {report.company_id}",
-        f"Score: {report.provisional_score}",
-        f"CID: {report.cid}",
-    ]
-    if verdict_cid:
-        lines.append(f"Verdict: {verdict_cid}")
-    return "\n".join(lines)
+    return build_audit_message_from_values(
+        report.id,
+        report.company_id,
+        report.provisional_score,
+        report.cid,
+        verdict_cid,
+    )
+
+
+def recover_message_signer(message: str, signature: str) -> str | None:
+    """Recover the EIP-191 signer address, or None if unavailable/invalid."""
+    try:
+        from eth_account import Account as EthAccount
+        from eth_account.messages import encode_defunct
+    except ImportError:
+        print("Warning: eth-account not installed; cannot recover signatures.")
+        return None
+    try:
+        encoded = encode_defunct(text=message)
+        return EthAccount.recover_message(encoded, signature=signature)
+    except Exception as exc:
+        print(f"Signature recovery failed: {exc}")
+        return None
 
 
 def verify_auditor_signature(
@@ -57,20 +94,18 @@ def verify_auditor_signature(
     verdict_cid: str | None = None,
 ) -> bool:
     """Recover the signer from an EIP-191 signature and compare wallets."""
-    try:
-        from eth_account import Account as EthAccount
-        from eth_account.messages import encode_defunct
-    except ImportError:
-        print("Warning: eth-account not installed; skipping signature verification.")
-        return True
-    try:
-        message = build_audit_message(report, verdict_cid)
-        encoded = encode_defunct(text=message)
-        recovered = EthAccount.recover_message(encoded, signature=signature)
-        return recovered.lower() == claimed_address.lower()
-    except Exception as exc:
-        print(f"Signature verification failed: {exc}")
+    message = build_audit_message(report, verdict_cid)
+    recovered = recover_message_signer(message, signature)
+    if recovered is None:
+        # Keep the historical behaviour when eth-account is not installed:
+        # imports are optional and the rest of the prototype stays usable.
+        try:
+            import eth_account  # noqa: F401
+        except ImportError:
+            print("Warning: eth-account not installed; skipping signature verification.")
+            return True
         return False
+    return recovered.lower() == claimed_address.lower()
 
 
 def _web3_client():
@@ -301,3 +336,55 @@ def read_onchain_history(company_id: str) -> list | None:
         # Sanitized: a web3 failure embeds the RPC URL, which holds the key.
         print(f"On-chain read failed, falling back to DB: {sanitize_detail(exc)}")
         return None
+
+
+def read_onchain_verdict(company_id: str, cid: str) -> dict:
+    """Read one verdict from the contract, distinguishing 'unavailable' from 'absent'.
+
+    Returns ``{"available": bool, "found": bool, "record": dict|None, "reason": str|None}``.
+    The verifier must not treat an RPC outage as evidence of tampering.
+    """
+    if not (settings.alchemy_rpc_url and settings.contract_address):
+        return {"available": False, "found": False, "record": None, "reason": "Chain is not configured."}
+    if not company_id or not cid:
+        return {"available": False, "found": False, "record": None, "reason": "Company or CID is missing."}
+    abi = load_contract_abi()
+    if abi is None:
+        return {"available": False, "found": False, "record": None, "reason": "Contract ABI is unavailable."}
+
+    try:
+        from web3 import Web3
+
+        w3 = _web3_client()
+        if not w3.is_connected():
+            return {"available": False, "found": False, "record": None, "reason": "The RPC node is unreachable."}
+        contract = w3.eth.contract(
+            address=Web3.to_checksum_address(settings.contract_address), abi=abi
+        )
+        raw = contract.functions.getCompanyHistory(company_id).call()
+        for entry in raw:
+            if entry[2] == cid:
+                return {
+                    "available": True,
+                    "found": True,
+                    "reason": None,
+                    "record": {
+                        "company_id": entry[0],
+                        "provisional_score": entry[1],
+                        "cid": entry[2],
+                        "auditor_address": entry[3],
+                        "timestamp": datetime.datetime.utcfromtimestamp(entry[4]).isoformat() + "Z",
+                        "signature": entry[5],
+                        "tx_hash": None,
+                        "onchain": True,
+                    },
+                }
+        return {"available": True, "found": False, "record": None, "reason": "CID is not in the contract history."}
+    except Exception as exc:
+        print(f"On-chain verdict read failed: {sanitize_detail(exc)}")
+        return {
+            "available": False,
+            "found": False,
+            "record": None,
+            "reason": "The RPC node could not be read.",
+        }

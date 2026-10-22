@@ -6,7 +6,7 @@ A 5-stage **Web2 + AI + Web3** pipeline that verifies corporate ESG reports end-
 2. **AI Intelligence & Deterministic Scoring** — PyMuPDF extracts the raw text; a LangChain workflow routes it to the Groq API (structured output) to pull ESG KPIs (single-pass for small reports, RAG-assisted with pillar-fair coverage for large ones); a **deterministic scoring engine** compares them against industry benchmarks from `esg.xlsx` (Refinitiv S&P 500 ESG dataset) and records a `AWAITING_AUDIT` provisional score.
 3. **Oracle — Human Verification** — an **allowlisted** human auditor reviews the score side-by-side with the extracted KPIs in the React dashboard. They can correct a mis-extracted KPI (with an attributed note), reject the submission, or prepare a **verdict manifest**, sign it with MetaMask and approve.
 4. **Blockchain Commitment** — the backend verifies the auditor's EIP-191 signature over the score, document CID **and manifest CID**, then routes a transaction through an Alchemy RPC node to `ESGRegistry.sol` (Polygon Amoy testnet), etching the final score, the IPFS CIDs and the auditor's wallet immutably on-chain.
-5. **Public Retrieval** — investors/regulators browse the verified-only public ledger or query a company and read the records straight from the smart contract, with the original PDF and its verdict manifest streamed from the Pinata gateway.
+5. **Public Retrieval & Regulator Tools** — investors/regulators browse the verified-only public ledger or query a company and read the records straight from the smart contract, with the original document and verdict manifest streamed from the Pinata gateway. Verified companies can be compared across reporting periods and against a same-period peer cohort; each verdict has a downloadable/printable regulator receipt with per-KPI page/quote evidence, and a public verifier checks the database row against the IPFS manifest, the auditor signature and the chain record.
 6. **Identity & RBAC (Phase 6)** — every mutating action is gated by a MetaMask proof-of-ownership: one-time nonce → EIP-191 signature → role-scoped JWT (`admin` > `auditor` > `participant`), with the auditor allowlist managed by admins. Unverified reports are private to their submitter; only verified records are public.
 
 The architecture diagram (5-stage pipeline) is provided in the project briefing; the
@@ -138,6 +138,10 @@ duplicate CIDs. Only the owner (backend oracle wallet) can write.
 | `POST` | `/audit/approve` | Verify the manifest-bound signature + commit on-chain (auditor + wallet) |
 | `GET` | `/history` | Public verified-only ledger index, newest first |
 | `GET` | `/history/{company_id}` | Verified records (on-chain via Alchemy, DB fallback, enriched by CID) |
+| `GET` | `/comparison` | Verified companies available for comparison |
+| `GET` | `/comparison/{company_id}` | Period trends + same-period peer cohort + industry benchmark |
+| `GET` | `/receipt/{id}` | Public regulator receipt for a verified report (`?download=true` for JSON) |
+| `GET` | `/verify/{id}` | Public verification bundle: DB vs IPFS manifest vs chain |
 
 ## Demo flow
 
@@ -160,9 +164,11 @@ duplicate CIDs. Only the owner (backend oracle wallet) can write.
 2. **Ingestion**: on the role-aware **Overview** open **Report Ingestion**
    (`/upload`) and upload `sample_reports/NOVA_ESG_Report_2024.pdf` with company
    ID `NOVA`. Watch the file get pinned to IPFS (real Pinata CID), extracted by
-   Groq, and scored (`extraction_mode` = `single_pass`).
+   Groq, and scored (`extraction_mode` = `single_pass`). New PDF uploads also
+   capture deterministic **page + quote evidence** for each non-zero KPI.
 3. **Track & audit**: **Submissions** (`/submissions`) lists the pipeline
-   newest-first with status chips and expandable score/provenance rows. An
+   newest-first with status chips and expandable score/provenance rows, including
+   per-KPI evidence where it was captured. An
    allowlisted auditor (manage wallets via **Users & Roles** `/roles`,
    admin-managed) opens the **Audit Dashboard** (`/audit`) and follows
    **Prepare verdict → Sign → Approve**: preparation pins a verdict manifest to
@@ -172,8 +178,18 @@ duplicate CIDs. Only the owner (backend oracle wallet) can write.
    invalidates a prepared manifest) and **Reject** with a reason (no chain
    write). A duplicate document is refused before signing.
 4. **Public**: open **Public Ledger** (`/history`) → the verified-only index
-   lists recent records; search `NOVA` → the record shows the on-chain score,
-   auditor, CID links to the original PDF and verdict manifest, and tx hash.
+   lists recent records and works without a login; search `NOVA` → the record
+   shows the on-chain score, auditor, CID links to the original PDF and verdict
+   manifest, and tx hash.
+5. **Compare / verify**: **Comparison & Trends** (`/comparison`, workspace only)
+   shows period-over-period movements for verified companies, a same-period
+   peer cohort and the deterministic industry percentile — with explicit
+   limitations when there is only one period. From a ledger row, **Receipt**
+   (`/receipt/{id}`) opens a printable/downloadable regulator receipt and
+   **Verify** (`/verify/{id}`) checks the database row against the IPFS
+   manifest, the auditor signature and the contract. Ledger, receipt and
+   verification pages are public and work without a login; unverified reports
+   return 404 from the regulator endpoints.
 
 Admins additionally get **System Status** (`/status`), and everyone can browse
 the live **KPI Registry** (`/kpis`).

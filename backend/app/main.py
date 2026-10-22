@@ -12,7 +12,22 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.requests import Request
 
-from app.api import admins, audit, auth, auditors, health, history, ipfs, kpis, reports, submissions, system, users
+from app.api import (
+    admins,
+    audit,
+    auth,
+    auditors,
+    comparison,
+    health,
+    history,
+    ipfs,
+    kpis,
+    regulator,
+    reports,
+    submissions,
+    system,
+    users,
+)
 from app.config import settings
 from app.database import init_db
 
@@ -102,5 +117,7 @@ app.include_router(reports.router)
 app.include_router(submissions.router)
 app.include_router(audit.router)
 app.include_router(history.router)
+app.include_router(comparison.router)
+app.include_router(regulator.router)
 app.include_router(ipfs.router)
 app.include_router(system.router)

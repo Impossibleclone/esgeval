@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import SidebarLayout from './layouts/SidebarLayout';
+import PublicLayout from './layouts/PublicLayout';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import UploadPage from './pages/UploadPage';
@@ -10,6 +11,9 @@ import SubmissionsPage from './pages/SubmissionsPage';
 import KpiRegistryPage from './pages/KpiRegistryPage';
 import SystemStatusPage from './pages/SystemStatusPage';
 import PublicHistoryPage from './pages/PublicHistoryPage';
+import ComparisonPage from './pages/ComparisonPage';
+import VerifyPage from './pages/VerifyPage';
+import ReceiptPage from './pages/ReceiptPage';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/authContext';
 
@@ -39,6 +43,18 @@ function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          {/* Regulator tools are public: a third party must be able to check a
+              published verdict without an account. The endpoints behind them
+              expose verified records only. */}
+          <Route element={<PublicLayout />}>
+            <Route path="/verify" element={<VerifyPage />} />
+            <Route path="/verify/:reportId" element={<VerifyPage />} />
+            <Route path="/receipt" element={<ReceiptPage />} />
+            <Route path="/receipt/:reportId" element={<ReceiptPage />} />
+            {/* The ledger index is public at the API and was documented as
+                anonymous; keep the page outside the workspace gate too. */}
+            <Route path="/history" element={<PublicHistoryPage />} />
+          </Route>
           <Route element={<RequireAuth />}>
             <Route path="/" element={<HomePage />} />
             <Route path="/upload" element={<UploadPage />} />
@@ -47,9 +63,9 @@ function App() {
             <Route path="/roles" element={<UsersRolesPage />} />
             <Route path="/auditors" element={<Navigate to="/roles" replace />} />
             <Route path="/submissions" element={<SubmissionsPage />} />
+            <Route path="/comparison" element={<ComparisonPage />} />
             <Route path="/kpis" element={<KpiRegistryPage />} />
             <Route path="/status" element={<SystemStatusPage />} />
-            <Route path="/history" element={<PublicHistoryPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

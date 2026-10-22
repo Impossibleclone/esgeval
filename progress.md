@@ -1,6 +1,6 @@
 # ESG Evaluation on Blockchain with AI — Progress Report
 
-**Date:** 2026-10-23 (live re-verified — audit workflow e2e on Polygon Amoy, full backend/frontend suites)
+**Date:** 2026-10-23 (live re-verified — audit workflow e2e on Polygon Amoy, Phase 2 comparison, Phase 3 evidence/receipt/verifier, full backend/frontend suites)
 **Run it:** `docker compose up` (db → backend → frontend). Frontend at `http://localhost:5173`, API at `http://localhost:8000`.
 
 ---
@@ -9,13 +9,13 @@
 
 | Area | Status |
 |---|---|
-| Data ingestion | ~75% — PDF upload ✅ · CSV/telemetry ❌ · structured forms ✅ · third-party API ❌ |
-| AI analysis layer | ~95% — full **39-KPI E/S/G** LLM extraction (single-pass + RAG for large docs) + deterministic benchmark scoring with pillar breakdown |
-| Blockchain layer | ~97% — `ESGRegistry` **deployed on Polygon Amoy**; the auditor signature now commits to the IPFS **verdict manifest**, so score, document and the full reasoning are attested together |
-| Frontend dashboards | ~97% — full operations UI incl. **Audit review** (correct / reject / prepare-sign-approve), Company ingestion, Form entry, Submissions, Public ledger, Users & Roles, KPI Registry, System Status |
-| Governance & trust | ~97% — oracle-gated MetaMask approvals ✅ · RBAC + auditor allowlist ✅ · **audit workflow with reject/corrections + signed verdict manifest ✅** · per-KPI source evidence (Phase 3) and DAO (future) remain |
+| Data ingestion | ~75% — PDF upload ✅ (page-aware) · CSV/telemetry ❌ · structured forms ✅ · third-party API ❌ |
+| AI analysis layer | ~97% — full **39-KPI E/S/G** LLM extraction (single-pass + RAG) + deterministic benchmark scoring + deterministic **page/quote evidence** for source explainability |
+| Blockchain layer | ~97% — `ESGRegistry` **deployed on Polygon Amoy**; the auditor signature commits to the IPFS **verdict manifest**, so score, document and the full reasoning are attested together |
+| Frontend dashboards | ~99% — full operations UI + **Comparison & Trends** + public **Ledger**, **Verify** and printable/downloadable **Receipt** pages outside the login gate |
+| Governance & trust | ~97% — oracle-gated MetaMask approvals ✅ · RBAC + auditor allowlist ✅ · audit workflow with reject/corrections + signed verdict manifest ✅ · **per-KPI evidence + regulator receipt + independent DB/IPFS/chain verifier ✅** · company-id↔wallet binding and DAO remain |
 
-**Bottom line:** Whitepaper **Phase 1 complete**, **Phase 2 ≈ 85%** (comparison tools remain), **Phase 3 ≈ 35%** (the signed verdict manifest makes every score explainable from IPFS; per-KPI page/quote evidence and a regulator receipt remain), Phase 4 out of scope.
+**Bottom line:** Whitepaper **Phase 1 complete**, **Phase 2 complete** (period trends, same-period peer cohort, industry context), **Phase 3 ≈90%** (evidence, receipt, verification and in-app explanation delivered; remaining gaps are company identity binding, testnet limitations, and historical records that predate evidence). Phase 4 out of scope.
 
 ## 2. Verified working (tested live)
 
@@ -25,10 +25,12 @@
 - **Form path:** `POST /submit_form` → structured JSON pinned to IPFS (proof-of-existence, verified on gateway) → same scoring engine → audit queue. Partial payloads accepted (missing KPIs = 0); bad values rejected (`422`).
 - **Audit review workflow (2026-10-23):** `prepare → MetaMask-sign → approve`. `POST /audit/prepare/{id}` pins a **verdict manifest** — final + original metrics, every correction/note, score breakdown, extraction mode/model and reporting period — and returns the exact message, which now ends `Verdict: {manifest CID}`. `POST /audit/approve` requires that CID and verifies the signature over it; `POST /audit/correct` rescales/rescores and invalidates the manifest; `POST /audit/reject` closes a submission with an attributed reason. Duplicate CIDs are rejected **before** the auditor signs (409), and the gas planner sizes the tx tightly (1.05× + 10k gas, 25 gwei network floor) with a clean underfunded error. **Live proof:** `E2E-AUDIT` #31 was prepared, corrected (412,000 → 100,000 tCO2e, score 68 → 69), re-prepared, signed and committed (`tx 0x18684ff9…2090`, status 1); the signature was re-verified from **chain + IPFS alone** (recovered signer == on-chain auditor; manifest score/CID/company all match). A second submission was rejected (`E2E-REJECT` #32, terminal, never on-chain).
 - **Audit path:** auditor MetaMask-signs; the server verifies EIP-191 before finalizing. The signature now covers score + document CID + verdict manifest CID.
-- **Public ledger:** `GET /history` (public index) and `GET /history/{company}` read on-chain via Alchemy, fall back to the DB, and enrich chain records by CID with `tx_hash`, source, reporting period, verdict CID and metrics.
+- **Phase 2 comparison & trends (2026-10-23):** public `GET /comparison` lists verified companies; `GET /comparison/{company}` builds a period series from the **persisted `reporting_period`** (best-effort FY/quarter/year ordering, newest record per period), score and per-KPI movements (direction respects `lower_is_better`), a **same-period peer cohort** of other verified companies, and the existing deterministic Refinitiv/LSEG industry percentile context. It explicitly reports "baseline" when a company has only one period and "unavailable" when no like-for-like cohort exists. **Live:** `/comparison` returned 4 verified companies; `/comparison/HELIOS` correctly reported no reporting period, no peer cohort and a one-period baseline instead of inventing a trend.
+- **Phase 3 evidence, receipt & verifier (2026-10-23):** PDF ingestion is now page-aware (`extract_pdf_pages`), while the flat text used by extraction/RAG/scoring is unchanged. A deterministic pass (`services/evidence.py`) locates each non-zero KPI's value near a registry keyword and stores page + quote + match type + confidence; zero values are not cited, form submissions are explicitly "not captured", and non-zero KPIs with no defensible match are listed as `unmatched`. Manifests are schema v2 and include the evidence; v1 CIDs remain valid. New public tools (verified records only, unverified → 404): `GET /receipt/{id}` (stable JSON with score breakdown, evidence, signed message, chain pointers and a SHA-256 digest over canonical JSON; `?download=true` gives an attachment) and `GET /verify/{id}` (explicit `pass`/`warn`/`fail` checks across DB, IPFS manifest, recovered signature and on-chain record). Frontend adds **Comparison & Trends** plus public **Ledger**, **Verify** and printable **Receipt** pages. **Live:** `/verify/31` passed all checks that could run — manifest, signature and on-chain record all agree — with one honest warning that the v1 manifest predates evidence; `/receipt/31` produced a 22 KB downloadable JSON with a stable digest, while `/receipt/30` (unverified) returned 404.
+- **Public ledger:** `GET /history` (public index) and `GET /history/{company}` read on-chain via Alchemy, fall back to the DB, and enrich chain records by CID with `tx_hash`, source, reporting period, verdict CID, metrics, approval time and evidence status. The **Public Ledger page is now outside the login gate** alongside Verify/Receipt; anonymous visitors can browse verified records and open a receipt or verification bundle without an account.
 - **Unverified data is private (2026-10-23):** `GET /reports` and `GET /report/{id}` require a session; participants only see their own submissions, auditors/admins see the pipeline, and the public ledger only lists verified records. The Submissions UI gates signed-out visitors and surfaces rejected/corrected states + audit notes.
 - **RBAC (Phase 6, new):** `POST /auth/nonce` → MetaMask EIP-191 signature → `POST /auth/verify` mints a role-scoped JWT (`admin` > `auditor` > `participant`). Roles resolve from `ADMIN_ADDRESSES` env + the `auditors` allowlist table (admin-managed via `GET/POST/DELETE /auditors`). `POST /report`, `/submit_form` and `/audit/approve` are now gated (audit approval additionally requires the session wallet == signing wallet). Submitter (`submitted_by`) and extraction strategy (`extraction_mode`) persist on every report. Frontend: sidebar wallet login + role badge, upload/forms gated, auditor-gated audit dashboard, admin-only Users & Roles page — verified end-to-end against the **live HTTP API** with real `eth_account` signatures: **18/18 e2e checks pass** (401 without token, admin/participant/auditor logins, allowlist CRUD + 403s, form provenance, mismatched-session 403, bad-signature 401, proper approval → `VERIFIED`).
-- **Codebase:** standard FastAPI package (`backend/app/{api,services,models,schemas,config,database}`); self-healing DB migrations (adds new tables/columns to a persisted volume); pytest suite **139/139 green** (incl. RAG dispatch, pillar-fair retrieval, partial-output salvage, RBAC unit coverage, audit corrections/manifest, auth-gate tests, account/password-auth coverage, admin-management API tests, error-sanitization and upload-limit tests — re-run 2026-10-23). Frontend suite **53/53** (error mapper, import guard, render smoke test) with **0 oxlint warnings**; production build ✓.
+- **Codebase:** standard FastAPI package (`backend/app/{api,services,models,schemas,config,database}`); self-healing DB migrations (adds new tables/columns to a persisted volume); pytest suite **169/169 green** (incl. page-aware extraction/evidence, comparison ordering/cohorts, receipt digest/verification states, RAG dispatch, pillar-fair retrieval, partial-output salvage, RBAC, audit corrections/manifest, auth gates, accounts, admin management, error sanitization and upload limits — re-run 2026-10-23). Frontend suite **65/65** (error mapper, import guard, render smoke test including Comparison/Verify/Receipt) with **0 oxlint warnings**; production build ✓.
 - **Login-first, role-aware SPA:** the app opens on a dedicated `/login` screen (MetaMask connect → sign in) and redirects there when signed out. After signing in, users land on a **role-aware Overview** — auditors/admins see the audit queue + allowlist stats, everyone gets the submission entry points — and the sidebar hides pages the current role cannot use (participants never see Audit/Allowlist; the backend still enforces every gate). Allowlist management is fully doable from the **Users & Roles** page; verified live with the dev admin key.
 - **Two identity types + in-app role assignment (2026-10-20)** — the model is now explicit and documented: a **wallet** (MetaMask) proves identity by signature and can therefore approve; an **account** (username + password) proves identity with a password and can **never** approve. Both carry a role (`admin` > `auditor` > `participant`). New `users` table plus `POST /auth/register` · `POST /auth/login` · `GET/POST /users` · `PATCH /users/{id}` · `POST /users/{id}/password`; passwords stored as PBKDF2-HMAC-SHA256 (260k iterations, per-user salt) with a length/complexity policy, a common-password blocklist, lockout after 5 failed attempts (15 min) and enumeration-safe error messages. `POST /audit/approve` now also requires a **wallet** session (`require_wallet`) — separation of duties by construction, verified live (a password *admin* is refused with 403). The **Users & Roles** page gained an **Accounts** tab (create · change role · reset password · deactivate) and a *"How roles work here"* explainer panel; the login page gained a **MetaMask | Username** tab split with a self-registration flow. Verified live: **30/30 e2e checks** (`/tmp/opencode/accounts_e2e.py`) + **84/84 offline tests**.
 - **Full operations UI (2026-09-30):** every management task is now operated in-app, no API/file edits. New pages: **Users & Roles** (`/roles`, tabs for auditor allowlist + admin wallets with bootstrap/runtime badges), **Submissions** (`/submissions`, whole pipeline newest-first, status filter chips, expandable score breakdown / verdict / provenance rows — participants are scoped server-side via `mine=true`), **KPI Registry** (`/kpis`, the live 39-KPI register grouped by pillar with weights) and **System Status** (`/status`, admin integration/config picture + DB counts; everyone sees the public `/health` baseline). Nav is grouped into Workspace / Governance / Explore sections.
@@ -37,14 +39,14 @@
 
 | Whitepaper section | Coverage |
 |---|---|
-| §4 Core principles (immutability, auditability, AI, oracle, dashboards, multi-input) | Mostly ✅ · multi-input: doc + form ✅, API ❌ |
+| §4 Core principles (immutability, auditability, AI, oracle, dashboards, multi-input) | Mostly ✅ · multi-input: doc + form ✅, API ❌ · evidence + independent verification ✅ |
 | §5 Architecture (ingestion, AI, blockchain, dashboards) | Ingestion partial (no CSV/telemetry/API) · rest ✅ |
-| §6 Key features | Everything except form entry ❌→✅ (now done) and GraphQL |
-| §7–8 Benefits & use cases | Carbon/diversity/compliance ✅ · comparison & ERP ❌ |
-| §9 Technology stack | React+Tailwind+ethers ✅ · Solidity/EVM/IPFS/PG ✅ · **Node.js→FastAPI (intentional)** · MetaMask ✅ · **RBAC ✅ (new)** · GraphQL ❌ |
-| §10 Workflow (9 steps) | Steps 1,3,4,5,6,7,8,9 ✅ (6 now includes correct/reject + a signed verdict) · step 2 (third-party API ingestion) ❌ |
-| §11 Governance | Oracles ✅ · allowlist + admin-managed RBAC ✅ · **signed verdict manifest (score + reasoning on IPFS) ✅** · per-KPI source evidence / DAO remain |
-| §12 Roadmap | **Phase 1 ✅ · Phase 2 ≈85% · Phase 3 ≈35% · Phase 4 ❌** |
+| §6 Key features | Everything except GraphQL; comparison, evidence and regulator tools ✅ |
+| §7–8 Benefits & use cases | Carbon/diversity/compliance ✅ · **comparison & trends ✅** · ERP ❌ |
+| §9 Technology stack | React+Tailwind+ethers ✅ · Solidity/EVM/IPFS/PG ✅ · **Node.js→FastAPI (intentional)** · MetaMask ✅ · **RBAC ✅** · GraphQL ❌ |
+| §10 Workflow (9 steps) | Steps 1,3,4,5,6,7,8,9 ✅ (6 includes correct/reject + a signed verdict; 8/9 include comparison/receipt/verify) · step 2 (third-party API ingestion) ❌ |
+| §11 Governance | Oracles ✅ · allowlist + admin-managed RBAC ✅ · signed verdict manifest ✅ · **per-KPI evidence + regulator receipt + independent DB/IPFS/chain verifier ✅** · company-id↔wallet binding / DAO remain |
+| §12 Roadmap | **Phase 1 ✅ · Phase 2 ✅ · Phase 3 ≈90% · Phase 4 ❌** |
 
 ## 4. API keys — configured vs needed
 
@@ -96,9 +98,9 @@
 
 1. **Third-party ingestion API** — `POST /api/submit` (JSON/CSV from ERP/HR) + API-key authentication. *(whitepaper §5.1, §6)*
 2. **Real chain enablement — ✅ done (2026-10-20)** — `ESGRegistry` is deployed on Polygon Amoy (`0x273e78A5…c1358`), all three keys are set, and an on-chain commit was verified end-to-end (tx `0x093dd43c…834cc`, read back from the contract). *Workflow steps 4 & 7 are green.*
-3. **Comparison tooling** — per-company history + peer comparison for investors/regulators. *(Phase 2)*
+3. **Comparison tooling — ✅ done (2026-10-23)** — period trends, same-period peer cohort and deterministic industry context are live behind `/comparison[/{company}]` and the Comparison & Trends page. Demo data currently has one verified period per company (and three of the four companies have no `reporting_period`), so the UI honestly shows a baseline and "no like-for-like cohort" until more periods are verified.
 4. **CSV upload endpoint** — emissions/energy logs. *(§5.1)*
-5. **Regulator tools & AI explainability** (Phase 3) — the **signed verdict manifest + score breakdown** is now the foundation (anyone can fetch the exact metrics, corrections and scoring inputs from IPFS and verify the signature against the chain). Still open: per-KPI source evidence (page/quote from the PDF), a downloadable regulator receipt, and a human-readable explanation panel.
+5. **Regulator tools & AI explainability — core delivered (2026-10-23)** — per-KPI page/quote evidence is captured for new PDF ingestion, manifests are v2, and `/receipt/{id}` + `/verify/{id}` expose a digestible receipt and a DB/IPFS/chain verification bundle. Remaining honesty gaps: (a) **all currently verified rows #24/#28/#29/#31 predate evidence capture** and are labelled "not captured" rather than back-filled; a re-ingested, re-audited revision is required to get evidence for them; (b) evidence is a deterministic locator, not a proof that the underlying company data is true, and zero values are intentionally uncited; (c) `company_id` is still a free string not bound to a legal entity or wallet; (d) verification depends on Pinata gateway/RPC availability and reports that as a warning, not tampering.
 6. **Auth hardening (partly done)** — done: username/password path with salted PBKDF2 hashing, password policy, lockout, enumeration-safe errors, wallet-only approval, non-removable bootstrap admin, last-admin protection, **participant scoping + auth-gated unverified reports (2026-10-23)**. Still open: revocation list / short-TTL auditor tokens so allowlist changes take effect immediately; MFA for admins; bind `company_id` to a wallet (company identity); DAO-style governance of the allowlist. *(§11, future)*
 7. **Multi-pass extraction for very large reports** — raise recall beyond the ~22k-char single-request window (8k/TPM free-tier cap) for 200k+-char documents: several paced calls over disjoint sections, merged with the existing first-non-zero-wins logic. *(surfaced by the Infosys test — remaining misses were outside the window, not absent from the report)*
 8. **Production deployment hardening** — TLS + pinned `TRUSTED_ORIGINS`, `JWT_SECRET` from a secret manager, Docker secrets instead of `.env` on disk, Alembic migrations instead of the self-healing DDL, background worker for the long LLM extraction (today it runs inside the request), structured logs + request IDs, DB backups, CI on the pytest suite, and **a monitored, funded oracle gas wallet** (the Amoy wallet is nearly empty after the 2026-10-23 e2e; the commit path now fails with an explicit shortfall instead of a generic 502). The auth-specific half of this list is in `docs/auth.md` §8.
@@ -126,8 +128,18 @@
   (nonce 6). Future approvals need a faucet top-up; the commit path now returns
   an explicit 502 with the shortfall instead of a generic failure.
 - **Schema:** `esg_reports` carries `reporting_period`, `verdict_cid`,
-  `audit_note`, `original_metrics`, `corrections`, `reviewed_at` (self-healing
-  migration verified live).
+  `audit_note`, `original_metrics`, `corrections`, `reviewed_at` and the
+  additive `evidence` JSON column (self-healing migration verified live).
+- **Evidence status:** every currently verified row (`#24`, `#28`, `#29`,
+  `#31`) predates per-KPI evidence capture, so the API and UI mark them
+  `evidence_captured: false` and their receipts/verification bundles warn
+  instead of inventing page quotes. `#31` is also a structured form submission,
+  which has no source PDF. New PDF uploads capture evidence at ingestion.
+- **Comparison demo state:** each verified company has one period, and `#24`,
+  `#28`, `#29` have no persisted `reporting_period` (they predate that field's
+  persistence). `/comparison` therefore shows a baseline and no peer cohort
+  for them; `#31` has `FY2026-E2E`. This is a data-state limitation, not a
+  silent failure — the payload carries the reasons.
 
 **Queue cleanup still recommended:** #15 and #30 are duplicate CIDs that the
 contract will refuse (the precheck now returns 409 before signing). Reject

@@ -61,6 +61,38 @@ def test_manifest_is_stable_so_repinning_keeps_the_same_cid():
     assert workflow.build_verdict_manifest(report) == workflow.build_verdict_manifest(report)
 
 
+def test_manifest_schema_v2_embeds_page_quote_evidence():
+    report = FakeReport()
+    report.evidence = {
+        "schema_version": 1,
+        "captured": True,
+        "method": "deterministic_page_scan",
+        "kpis": {
+            "ghg_emissions_total": {
+                "page": 42,
+                "quote": "Total GHG emissions were 55 tCO2e.",
+                "match": "exact",
+            }
+        },
+    }
+
+    manifest = workflow.build_verdict_manifest(report)
+
+    assert manifest["schema_version"] == 2
+    assert manifest["evidence"]["captured"] is True
+    assert manifest["evidence"]["kpis"]["ghg_emissions_total"]["page"] == 42
+
+
+def test_manifest_marks_pre_evidence_reports_instead_of_inventing_quotes():
+    report = FakeReport()
+    report.evidence = None
+
+    manifest = workflow.build_verdict_manifest(report)
+
+    assert manifest["evidence"]["captured"] is False
+    assert "not enabled" in manifest["evidence"]["reason"]
+
+
 def test_correction_preserves_the_original_extraction_and_rescores():
     report = FakeReport()
 

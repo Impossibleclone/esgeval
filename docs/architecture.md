@@ -11,12 +11,14 @@ wallet-bound, role-scoped session.
  MetaMask sign-in ──► POST /auth/nonce ──► EIP-191 verify ──► JWT {role, wallet}
      │                          │                                  (admin/auditor/participant)
      ▼                          ▼
- PDF upload ──► POST /report ──► PyMuPDF text ──► KPI extraction ──► Groq LLM
+ PDF upload ──► POST /report ──► PyMuPDF page-aware text ──► KPI extraction ──► Groq LLM
      │  (Bearer JWT)            │                                  (openai/gpt-oss-120b)
      │                          │  embeddings ──► fastembed (local, no API key)
      │                          ▼
      │                 Deterministic scoring (esg_benchmarks.xlsx)
      │                          │        (E 0.4 · S 0.3 · G 0.3)
+     │                          │
+     │                 Deterministic page/quote evidence (Phase 3, additive)
      │                          ▼
      │                 Pinata IPFS pin (immutable original) ──────► IPFS
      │                          ▼
@@ -37,14 +39,27 @@ wallet-bound, role-scoped session.
 ## Stage 1 — Ingestion & immutability
 
 - **PDF upload** (`backend/app/api/reports.py`): bytes → pinned to Pinata (IPFS) for
-  proof-of-existence → text extracted with PyMuPDF.
+  proof-of-existence → **page-aware** text extracted with PyMuPDF. The page
+  boundaries are preserved for per-KPI evidence; the flat text handed to
+  extraction, RAG and scoring is byte-identical to the previous concatenation.
   Two **KPI extraction strategies** exist depending on document size (see
   [extraction-pipeline.md](extraction-pipeline.md)) — neither is report-specific;
   the RAG context uses **pillar-fair coverage** so the E/S/G pillars split the
   token budget by their registry weights and no pillar is starved.
+- **Deterministic evidence capture** (`backend/app/services/evidence.py`):
+  for each non-zero extracted KPI, scan the page texts for the extracted value
+  near a registry-level keyword and record the page, a quoted sentence, the
+  match type and a locator confidence. This is additive and deterministic: it
+  never changes a metric, never asks the LLM again, skips zero values (zero is
+  also the "not stated" default), and lists non-zero KPIs with no defensible
+  match as `unmatched` instead of inventing a citation. Scanned/image-only
+  PDFs are marked `captured: false` with the extraction reason, not silently
+  treated as evidence-free reports.
 - **Form submission** (`backend/app/api/submissions.py`): structured KPI JSON posted
   directly (SME path, no PDF required), pinned to IPFS as JSON, scored by the
-  *same* deterministic engine, and entered into the identical audit queue.
+  *same* deterministic engine, and entered into the identical audit queue. It
+  carries `evidence.captured = false` with an explicit reason — there is no
+  source document to quote.
 
 ## Stage 2 — AI extraction & deterministic scoring
 
@@ -58,6 +73,11 @@ wallet-bound, role-scoped session.
   blended 70/30 with the report's percentile rank against the Refinitiv/LSEG
   industry cohort, and the result is clamped to 0–100. No LLM is involved in
   scoring, so the same values always produce the same score.
+- **Explainability is kept separate from extraction**: the evidence record shows
+  *where a value was found* in the source (page + quote), while the score
+  breakdown shows *how that value was scored*. Neither is presented as the
+  LLM's hidden chain of thought. Old reports without evidence are labelled
+  "not captured", never reconstructed after the fact.
 
 ## Stage 3 — Oracle (human verification)
 
@@ -70,8 +90,9 @@ wallet-bound, role-scoped session.
   - `POST /audit/reject` closes a submission with a reason (terminal,
     attributed, nothing on-chain);
   - `POST /audit/prepare/{id}` pins a **verdict manifest** to IPFS — final and
-    original metrics, corrections, score breakdown, extraction mode/model and
-    reporting period — and returns the exact EIP-191 message;
+    original metrics, corrections, score breakdown, extraction mode/model,
+    reporting period and (schema v2) the per-KPI page/quote evidence — and
+    returns the exact EIP-191 message;
   - `POST /audit/approve` verifies the signature over that message and commits.
 - The signed message ends with `Verdict: {manifest_cid}`, so the on-chain
   signature commits to the full verdict, not just score + document. A
@@ -103,13 +124,31 @@ wallet-bound, role-scoped session.
   so the POA formatter is injected into the web3 middleware stack
   (`_web3_client()`) — without it web3.py rejects every block.
 
-## Stage 5 — Public retrieval
+## Stage 5 — Public retrieval, comparison & regulator tools
 
 - `GET /history` is the anonymous, verified-only public index;
   `GET /history/{company}` reads the company's records straight from the smart
   contract (case-insensitive lookup, database fallback). Chain records are
-  enriched by CID with `tx_hash`, source, reporting period, verdict CID and
-  metrics, while the chain stays authoritative for score/CID/auditor/timestamp.
+  enriched by CID with `id`, `tx_hash`, source, reporting period, verdict CID,
+  metrics and evidence status, while the chain stays authoritative for
+  score/CID/auditor/timestamp.
+- **Phase 2 comparison** (`backend/app/services/comparison.py`,
+  `/comparison[/{company}]`) is built only from verified records. It orders
+  periods with a best-effort parse of the persisted `reporting_period`, dedupes
+  to the newest record per period, computes score/KPI movements, ranks against
+  other verified companies with the **same reporting period**, and reports the
+  existing deterministic Refinitiv/LSEG percentile context separately. The
+  payload carries explicit limitations, including when only one period exists.
+- **Phase 3 regulator tools** (`backend/app/services/regulator.py`,
+  `/receipt/{id}` and `/verify/{id}`) are public for verified records only.
+  The receipt includes the verdict, full score breakdown, evidence, corrections,
+  signed message, chain pointers and a SHA-256 digest over canonical JSON. The
+  verifier compares the database row, IPFS manifest, recovered auditor signature
+  and contract record, returning `pass` / `warn` / `fail` per check. Gateway or
+  RPC unavailability is a warning, never proof of tampering.
+- The frontend exposes the public **Ledger** (`/history`), **Verify**
+  (`/verify[/{id}]`) and **Receipt** (`/receipt/{id}`) pages outside the login
+  gate, and **Comparison & Trends** (`/comparison`) inside the workspace.
 
 ## Repository layout
 
@@ -134,9 +173,14 @@ progress.md         Whitepaper-coverage progress report
 - **RBAC identity layer** (`backend/app/services/auth.py` + `app/api/deps.py`):
   one-time nonce → EIP-191 signature → role-scoped JWT
   (admin > auditor > participant). Adds `submitted_by` provenance on reports.
-  Mutating endpoints are gated; the verified ledger (`/history*`) stays
-  anonymous, while `/reports` and `/report/{id}` require a session and scope
-  participants to their own submissions.
+  Mutating endpoints are gated; the verified ledger and the comparison /
+  receipt / verification tools stay anonymous, while `/reports` and
+  `/report/{id}` require a session and scope participants to their own
+  submissions.
+- **Verified-only public surface**: `/history*`, `/comparison*`,
+  `/receipt/{id}` and `/verify/{id}` return verified records only. An
+  unverified report is a `404` on the regulator endpoints, so private company
+  data does not leak through a guessed report id.
 - **Graceful degradation**: every external capability (Pinata, Groq, chain,
   embeddings) degrades to a safe fallback rather than breaking boot — see
   `backend/app/config.py` capability flags surfaced in `/health`.

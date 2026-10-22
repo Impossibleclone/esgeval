@@ -16,6 +16,7 @@ from app.api.deps import get_db, identity_label, require_auth
 from app.config import settings
 from app.models import ESGReport
 from app.schemas import FormSubmission
+from app.services.evidence import build_evidence
 from app.services.ipfs import pin_json_payload
 from app.services.scoring import calculate_score
 
@@ -57,6 +58,7 @@ async def submit_form(
         submitted_by=identity_label(wallet),
         extraction_mode="single_pass",
         reporting_period=(payload.reporting_period or "").strip() or None,
+        evidence=build_evidence([], metrics, source="form"),
     )
     db.add(report)
     db.commit()
@@ -73,6 +75,7 @@ async def submit_form(
         "extraction_mode": report.extraction_mode,
         "submitted_by": report.submitted_by,
         "reporting_period": report.reporting_period,
+        "evidence_captured": False,
         "submitted_at": (
             report.timestamp.isoformat() if report.timestamp else datetime.datetime.utcnow().isoformat()
         ),

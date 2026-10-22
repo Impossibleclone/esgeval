@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db
 from app.models import ESGReport
 from app.services.blockchain import read_onchain_history
+from app.services.evidence import evidence_is_captured
 
 router = APIRouter(tags=["history"])
 
@@ -32,6 +33,7 @@ MAX_INDEX_LIMIT = 200
 def _index_record(r: ESGReport) -> dict:
     """One row of the public index."""
     return {
+        "id": r.id,
         "company_id": r.company_id,
         "cid": r.cid,
         "provisional_score": r.provisional_score,
@@ -39,10 +41,12 @@ def _index_record(r: ESGReport) -> dict:
         "tx_hash": r.tx_hash,
         "contract_address": r.contract_address,
         "timestamp": r.timestamp.isoformat() if r.timestamp else None,
+        "verified_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
         "source": r.source,
         "onchain": r.tx_hash is not None,
         "reporting_period": r.reporting_period,
         "verdict_cid": r.verdict_cid,
+        "evidence_captured": evidence_is_captured(r.evidence),
     }
 
 
@@ -114,11 +118,18 @@ async def get_history(company_id: str, db: Session = Depends(get_db)):
             if row is not None:
                 record.update(
                     {
+                        "id": row.id,
                         "tx_hash": row.tx_hash,
                         "source": row.source,
                         "reporting_period": row.reporting_period,
                         "verdict_cid": row.verdict_cid,
                         "metrics": row.metrics,
+                        "evidence_captured": evidence_is_captured(row.evidence),
+                        "verified_at": (
+                            row.reviewed_at.isoformat()
+                            if row.reviewed_at
+                            else record.get("timestamp")
+                        ),
                     }
                 )
         records = onchain
@@ -130,6 +141,7 @@ async def get_history(company_id: str, db: Session = Depends(get_db)):
         ).order_by(ESGReport.timestamp.desc().nullslast()).all()
         records = [
             {
+                "id": r.id,
                 "company_id": r.company_id,
                 "cid": r.cid,
                 "source": r.source,
@@ -139,9 +151,11 @@ async def get_history(company_id: str, db: Session = Depends(get_db)):
                 "tx_hash": r.tx_hash,
                 "contract_address": r.contract_address,
                 "timestamp": r.timestamp.isoformat() if r.timestamp else None,
+                "verified_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
                 "onchain": r.tx_hash is not None,
                 "reporting_period": r.reporting_period,
                 "verdict_cid": r.verdict_cid,
+                "evidence_captured": evidence_is_captured(r.evidence),
             }
             for r in reports
         ]

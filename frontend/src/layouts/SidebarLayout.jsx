@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Leaf, LayoutDashboard, UploadCloud, ClipboardCheck, ShieldCheck, Globe, UserCheck, Boxes, HardDrive, Wifi, WifiOff, Wallet, LogOut, Loader2, FileText, BookOpen, Activity, UserRound } from 'lucide-react';
+import { Leaf, LayoutDashboard, UploadCloud, ClipboardCheck, ShieldCheck, Globe, UserCheck, Boxes, HardDrive, Wifi, WifiOff, Wallet, LogOut, Loader2, FileText, BookOpen, Activity, UserRound, TrendingUp } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../context/authContext';
 import { toUserMessage } from '../lib/errors';
@@ -31,6 +31,7 @@ const navSections = [
   {
     title: 'Explore',
     items: [
+      { to: '/comparison', icon: TrendingUp, label: 'Comparison & Trends', roles: null },
       { to: '/history', icon: Globe, label: 'Public Ledger', roles: null },
       { to: '/kpis', icon: BookOpen, label: 'KPI Registry', roles: null },
       { to: '/status', icon: Activity, label: 'System Status', roles: null },

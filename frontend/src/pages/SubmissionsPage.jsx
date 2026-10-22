@@ -3,13 +3,15 @@
 // (server-side via `mine=true` — the API never leaks others' submissions).
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   FileText, Inbox, Loader2, ChevronDown, ChevronUp, User, Fingerprint, ShieldCheck, Link2,
-  Lock, AlertTriangle, FileJson,
+  Lock, AlertTriangle, FileJson, ScanSearch,
 } from 'lucide-react';
 import { api } from '../lib/auth';
 import { useAuth } from '../context/authContext';
 import { PageHeader, ShortAddress, ScorePill } from '../components/ui';
+import { EvidenceList, EvidenceSummary } from '../components/Evidence';
 import { ipfsUrl } from '../lib/ipfs';
 
 const DEFAULT_ETHERSCAN = 'https://amoy.polygonscan.com/address';
@@ -179,6 +181,7 @@ function SubmissionRow({ row, open, onToggle }) {
                 Corrected by auditor
               </span>
             )}
+            <EvidenceSummary evidence={row.evidence} />
           </div>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
             <span>#{row.id}</span>
@@ -268,6 +271,16 @@ function SubmissionRow({ row, open, onToggle }) {
                     </a>
                   ) : '—'}
                 />
+                {row.status === 'VERIFIED' && (
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    <Link to={`/receipt/${row.id}`} className="btn-secondary !px-3 !py-1.5 !text-[11px]">
+                      <FileJson className="h-3.5 w-3.5" /> Regulator receipt
+                    </Link>
+                    <Link to={`/verify/${row.id}`} className="btn-secondary !px-3 !py-1.5 !text-[11px]">
+                      <ScanSearch className="h-3.5 w-3.5" /> Verify independently
+                    </Link>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -292,6 +305,10 @@ function SubmissionRow({ row, open, onToggle }) {
               </div>
             </div>
           )}
+
+          <div className="mt-5">
+            <EvidenceList evidence={row.evidence} corrections={row.corrections} limit={8} />
+          </div>
         </div>
       )}
     </div>

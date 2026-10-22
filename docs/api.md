@@ -151,6 +151,8 @@ Account administration.
 - `POST /users/{id}/password` — **admin only**. Body `{ "new_password": "…" }`.
   Also clears any lockout.
 
+## History
+
 ### `GET /history`
 
 The **public index** of verified records, newest first. Anyone can browse what
@@ -162,6 +164,7 @@ has been published without already knowing a company id.
   "limit": 25,
   "records": [
     {
+      "id": 29,
       "company_id": "SAMPLE-COMPANY",
       "cid": "QmZNZvNmBx6Wcq…",
       "provisional_score": 67,
@@ -169,10 +172,12 @@ has been published without already knowing a company id.
       "tx_hash": "0x865b3d6a…9d20",
       "contract_address": "0x273e78A5…c1358",
       "timestamp": "2026-10-22T10:33:18",
+      "verified_at": "2026-10-22T10:35:00",
       "source": "pdf",
       "onchain": true,
       "reporting_period": "FY2024",
-      "verdict_cid": "QmVerdict…"
+      "verdict_cid": "QmVerdict…",
+      "evidence_captured": true
     }
   ]
 }
@@ -182,7 +187,10 @@ has been published without already knowing a company id.
 the contract stores history per company and has no "list everything" view —
 but every row carries its transaction hash, so each entry is independently
 verifiable on-chain. `verdict_cid` (when present) points at the IPFS-pinned
-verdict manifest described under [Audit](#audit).
+verdict manifest described under [Audit](#audit). `id` is the database report
+id used by `/receipt/{id}` and `/verify/{id}`; `verified_at` is the auditor
+approval time; `evidence_captured` is false on records ingested before the
+Phase 3 evidence workflow.
 
 ### `GET /history/{company_id}`
 
@@ -201,9 +209,11 @@ the chain is queried with (the contract keys its history by exact string).
 
 `source` is `blockchain` when the contract was read, `database` when the
 service fell back to the verified rows. Chain records are enriched **by CID**
-from the database with `tx_hash`, `source`, `reporting_period`, `verdict_cid`
-and `metrics`; the chain stays authoritative for score, CID, auditor and
-timestamp.
+from the database with `id`, `tx_hash`, `source`, `reporting_period`,
+`verdict_cid`, `metrics`, `evidence_captured` and `verified_at`; the chain stays
+authoritative for score, CID, auditor and timestamp.
+
+## IPFS
 
 ### `GET /ipfs/{cid}`
 
@@ -221,6 +231,8 @@ a CID **is** the hash of the content, re-pinning the same bytes returns the
 - `GET …/status` → `{ cid, resolvable, size, gateway_url }`
 - `POST …/repin` (admin) → fetches the content back from the gateway and
   re-pins it; 409 if the content is gone or the CID no longer matches.
+
+## Governance
 
 ### `GET /auditors` · `POST /auditors` · `DELETE /auditors/{address}`
 
@@ -245,6 +257,8 @@ Runtime admin management — grants the `admin` role without editing
   not removable (409). Removing the last admin when no env fallback exists is
   refused (409).
 
+## System status
+
 ### `GET /system/status`
 
 **Requires admin.** Read-only operational picture for the Status page: DB
@@ -260,9 +274,7 @@ whether each capability is configured.
 `reporting_period` (e.g. `FY2024`, `Q1 2025`). **Requires auth** (Bearer
 session token); the submitter is recorded as `submitted_by`.
 
-Pipeline: Pinata pin → PyMuPDF text → KPI extraction (single-pass or RAG based
-on document size, see [extraction-pipeline.md](extraction-pipeline.md)) →
-deterministic scoring → `esg_reports` row with `status=AWAITING_AUDIT`.
+Pipeline: Pinata pin → PyMuPDF **page-aware** text (page boundaries are kept for evidence; the flat text seen by extraction/RAG is unchanged) → KPI extraction (single-pass or RAG based on document size, see [extraction-pipeline.md](extraction-pipeline.md)) → deterministic page/quote **evidence capture** → deterministic scoring → `esg_reports` row with `status=AWAITING_AUDIT`.
 
 ```json
 {
@@ -280,13 +292,20 @@ deterministic scoring → `esg_reports` row with `status=AWAITING_AUDIT`.
   "report_id": 9,
   "extraction_mode": "rag",
   "submitted_by": "0x…",
-  "reporting_period": "FY2024"
+  "reporting_period": "FY2024",
+  "evidence_captured": true,
+  "evidence_kpis": 12
 }
 ```
 
 `extraction_mode` is `single_pass` | `rag` | `rag+fallback` — extraction
 provenance for the audit trail. `reporting_period` is persisted (and included
 in the verdict manifest) so history can be compared period over period.
+`evidence_captured` / `evidence_kpis` summarise the deterministic source
+locator: for each non-zero KPI it records the PDF page, a quoted sentence and
+whether the extracted value was found verbatim. A zero is treated as the
+extraction default for "not stated" and is not given a citation. KPIs with no
+defensible match are listed as `unmatched` rather than guessed at.
 
 ### `GET /reports?status=AWAITING_AUDIT&mine=false`
 
@@ -304,7 +323,9 @@ Parameters:
 Each item: `id, company_id, cid, source, status, provisional_score, metrics,
 score_breakdown, auditor_address, tx_hash, contract_address, submitted_by,
 extraction_mode, reporting_period, verdict_cid, audit_note, original_metrics,
-corrections, reviewed_at, timestamp`.
+corrections, reviewed_at, timestamp, evidence, evidence_captured`.
+`evidence` is `null` on rows ingested before evidence capture; the API marks
+those records with `evidence_captured: false` instead of back-filling citations.
 
 ### `GET /report/{report_id}`
 
@@ -328,7 +349,9 @@ available to the ledger and the verdict manifest.
 Response mirrors the PDF upload (including `source: "form"`, `cid`,
 `provisional_score`, `metrics`, `score_breakdown`, `report_id`,
 `extraction_mode: "single_pass"`, `submitted_by`, `reporting_period`,
-`submitted_at`).
+`submitted_at`). A form has no source document, so it carries
+`evidence_captured: false` with an explicit reason; it is not given invented
+page/quote citations.
 
 ## Audit
 
@@ -364,7 +387,14 @@ CID — containing:
 - the document CID and extraction provenance (mode + model);
 - the final metrics, the **original AI metrics**, every correction
   (`key`, `from`, `to`, `note`, `by`, `at`) and the latest audit note;
-- the score and the full deterministic score breakdown.
+- the score and the full deterministic score breakdown;
+- **schema v2**: the per-KPI page/quote evidence captured at ingestion. A
+  report ingested before evidence capture carries an explicit
+  `{ captured: false, reason: … }` marker instead of reconstructed citations.
+
+Schema-v1 manifests already pinned to IPFS remain valid and verifiable; the
+receipt/verification APIs flag their missing evidence as a warning, not as
+tampering.
 
 Because the signed message ends with `Verdict: {manifest_cid}`, the signature
 stored on-chain commits to the whole explanation, not only the score.
@@ -443,10 +473,175 @@ Steps 2–4 require no database trust — the report id is inside the manifest.
 The contract's `Report` struct is unchanged: the manifest CID travels through
 the signature instead of a new storage field.
 
-## History
+The same checks are available as a public API — `GET /verify/{report_id}` —
+which compares the database row, IPFS manifest and contract record and returns
+one check per property. It distinguishes:
 
-### `GET /history/{company_id}`
+- `pass` — the sources agree;
+- `warn` — something is unavailable or predates the workflow (for example an
+  RPC outage or a v1 manifest without evidence);
+- `fail` — the sources disagree.
 
-Verified records for a company — reads the blockchain via Alchemy first, falls
-back to the database when the chain is not configured. Returns
-`{ company_id, source: "blockchain" | "database", records: [...] }`.
+A gateway/RPC outage must never be presented as tampering. `GET
+/receipt/{report_id}` returns the downloadable receipt described under
+[Regulator tools](#regulator-tools).
+
+## Comparison & trends (Phase 2)
+
+Both endpoints are public and **verified-only**; unverified submissions stay
+private.
+
+### `GET /comparison`
+
+The company picker: one row per company with at least one verified record.
+
+```json
+{
+  "count": 4,
+  "companies": [
+    {
+      "company_id": "E2E-AUDIT",
+      "verified_reports": 1,
+      "periods": 1,
+      "latest_reporting_period": "FY2026-E2E",
+      "latest_score": 69,
+      "latest_verified_at": "2026-10-22T21:05:50"
+    }
+  ]
+}
+```
+
+`latest_verified_at` is `null` for older rows with no recorded approval
+timestamp; it is never backfilled from the submission time.
+
+### `GET /comparison/{company_id}`
+
+Case-insensitive company lookup. Builds a period series (newest record per
+persisted `reporting_period`), KPI movements, a same-period peer cohort and
+the deterministic industry context.
+
+```json
+{
+  "company_id": "ACME",
+  "summary": {
+    "periods_tracked": 2, "latest_period": "FY2024", "latest_score": 70,
+    "first_score": 55, "score_change": 15, "direction": "improved",
+    "duplicates_excluded": 0
+  },
+  "periods": [
+    {
+      "id": 12, "reporting_period": "FY2023", "period_known": true,
+      "timestamp": "2026-01-10T09:00:00", "verified_at": "2026-01-11T12:30:00",
+      "score": 55, "implied_final": 53, "industry_index": 58,
+      "pillar_scores": { "E": 55, "S": 55, "G": 55 },
+      "tx_hash": "0x…", "verdict_cid": "Qm…", "kpi_count": 12,
+      "evidence_captured": true
+    }
+  ],
+  "kpi_trends": [
+    {
+      "key": "ghg_emissions_total", "label": "GHG Emissions (Total)",
+      "unit": "tCO₂e", "lower_is_better": true,
+      "points": [{ "reporting_period": "FY2023", "value": 100.0 },
+                 { "reporting_period": "FY2024", "value": 50.0 }],
+      "first_value": 100.0, "latest_value": 50.0, "change": -50.0,
+      "change_pct": -50.0, "direction": "improved"
+    }
+  ],
+  "peer": {
+    "available": true, "cohort_period": "FY2024", "cohort_size": 4,
+    "rank": 2, "percentile": 75, "peers_total": 3,
+    "peers": [{ "company_id": "BETA", "score": 80, "reporting_period": "FY2024" }]
+  },
+  "industry": {
+    "benchmark_used": true, "industry_index": 61,
+    "pillar_percentiles": { "E": 55, "S": 62, "G": 58 },
+    "benchmark_records": 100,
+    "blend": { "implied_weight": 0.7, "industry_weight": 0.3 }
+  },
+  "limitations": ["…"]
+}
+```
+
+Ordering is a best-effort parse of submitter-supplied free text (`FY2024`,
+`Q1 2025`, a bare year); `period_known` is false when no year was present and
+the report is placed using its submission time. The peer cohort contains other
+companies with a **verified record for the same reporting period** — it is not
+the full market. Industry percentiles come from the existing deterministic
+Refinitiv/LSEG benchmark breakdown, not named competitors; `pillar_percentiles`
+is the mean of the member KPIs' percentile ranks, shown as context rather than
+a separate pillar benchmark. KPIs are plotted
+only where the extracted value is non-zero, because zero is also the default
+for "not stated". Each payload carries a `limitations` list spelling this out.
+
+## Regulator tools (Phase 3)
+
+Public and **verified-only**. An unverified report is indistinguishable from a
+missing one (`404`) because its existence is private company data. Both tools
+sit outside the login gate in the frontend (`/receipt/{id}`, `/verify/{id}`).
+
+### `GET /receipt/{report_id}`
+
+Returns a stable JSON receipt for a verified report. `?download=true` adds
+`Content-Disposition: attachment; filename="esg_receipt_<id>_<company>.json"`.
+
+Top-level fields:
+
+- `report` — id, company, reporting period, source, submitter, submitted time;
+- `verdict` — score, verified time, auditor address, EIP-191 signature,
+  verdict manifest CID and inferred manifest schema, on-chain flag + tx hash;
+- `document` — source CID and gateway path;
+- `score_breakdown`, `metrics`, `original_metrics`, `corrections`, `audit_note`;
+- `evidence` — the full per-KPI page/quote record, or an explicit
+  `{ captured: false, reason }` marker;
+- `signed_message` — the exact text the auditor signed;
+- `chain` and `verification.steps` — enough to reproduce the checks manually;
+- `limitations` — testnet, free-text period, unbound company id, missing evidence;
+- `receipt_digest` — SHA-256 over the **canonical JSON of every field except
+  `receipt_digest`** (sorted keys, compact separators). Recompute it after
+  download to detect edits.
+
+```json
+{
+  "receipt_version": 1,
+  "kind": "esg_regulator_receipt",
+  "report": { "id": 31, "company_id": "E2E-AUDIT", "reporting_period": "FY2026-E2E" },
+  "verdict": { "score": 69, "auditor_address": "0x…", "verdict_cid": "Qm…" },
+  "evidence": { "captured": false, "reason": "Evidence was not captured …" },
+  "signed_message": "ESG Audit Approval\nReport ID: 31\n…",
+  "receipt_digest": { "algorithm": "sha256", "value": "8ec4b1db…" }
+}
+```
+
+### `GET /verify/{report_id}`
+
+Independent verification bundle. Compares the database row with the IPFS
+manifest and the contract record, and returns one check per property plus an
+overall state:
+
+- `verified` — every check passed;
+- `verified_with_warnings` — checks that could run passed, but something was
+  unavailable (gateway/RPC) or predates the workflow (v1 manifest, no evidence);
+- `failed` — at least one source disagrees.
+
+Checks include `database_status`, `manifest_available`, `manifest_content`
+(company/document CID/score), `manifest_metrics`, `manifest_evidence`,
+`signature`, `onchain_record` (score/CID/auditor) and, when available,
+`onchain_signature`. Each check is `{ id, label, status, detail }` with
+`status` = `pass` | `warn` | `fail`.
+
+```json
+{
+  "report_id": 31,
+  "state": "verified_with_warnings",
+  "summary": "The checks that could run passed, but some evidence was unavailable …",
+  "checks": [
+    { "id": "signature", "label": "Auditor signature recovers to the recorded auditor",
+      "status": "pass", "detail": "Recovered 0x9844…; recorded auditor 0x9844…." },
+    { "id": "manifest_evidence", "label": "Per-KPI evidence is in the manifest",
+      "status": "warn", "detail": "This manifest predates evidence capture …" }
+  ],
+  "manifest": { "schema_version": 1, "evidence_captured": false },
+  "receipt_digest": "8ec4b1db…"
+}
+```

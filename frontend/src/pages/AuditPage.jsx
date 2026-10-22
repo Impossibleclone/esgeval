@@ -5,13 +5,14 @@ import {
   Pencil, Ban, Save, X, FileJson,
 } from 'lucide-react';
 import { PageHeader, ScorePill, ShortAddress, StatCard } from '../components/ui';
+import { EvidenceQuote, EvidenceSummary } from '../components/Evidence';
 import { kpiMeta, kpiGroups } from '../data/kpis';
 import { api, connectSigner } from '../lib/auth';
 import { toUserMessage } from '../lib/errors';
 import { useAuth } from '../context/authContext';
 import { ipfsUrl } from '../lib/ipfs';
 
-function MetricRow({ label, value, unit, editing, onChange }) {
+function MetricRow({ label, value, unit, editing, onChange, kpiKey, evidence, corrected }) {
   if (editing) {
     return (
       <div className="flex items-center justify-between gap-3 py-1.5">
@@ -31,12 +32,15 @@ function MetricRow({ label, value, unit, editing, onChange }) {
     );
   }
   return (
-    <div className="flex items-center justify-between py-1.5">
-      <span className="text-xs text-slate-500">{label}</span>
-      <span className="text-xs font-medium text-slate-800">
-        {typeof value === 'number' ? value.toLocaleString() : value}{' '}
-        <span className="text-slate-400">{unit}</span>
-      </span>
+    <div className="py-1.5">
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-slate-500">{label}</span>
+        <span className="text-xs font-medium text-slate-800">
+          {typeof value === 'number' ? value.toLocaleString() : value}{' '}
+          <span className="text-slate-400">{unit}</span>
+        </span>
+      </div>
+      <EvidenceQuote evidence={evidence} kpiKey={kpiKey} corrected={corrected} />
     </div>
   );
 }
@@ -308,11 +312,14 @@ function ReportRow({ report, onApprove, onReject, onCorrect, busyId, busyKind })
                   <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">
                     {editing ? 'Correct extracted values' : `Extracted metrics · ${Object.keys(report.metrics || {}).length}`}
                   </p>
-                  {!editing && (
-                    <button onClick={startEditing} className="btn-secondary !px-3 !py-1 !text-[11px]">
-                      <Pencil className="h-3 w-3" /> Correct values
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <EvidenceSummary evidence={report.evidence} />
+                    {!editing && (
+                      <button onClick={startEditing} className="btn-secondary !px-3 !py-1 !text-[11px]">
+                        <Pencil className="h-3 w-3" /> Correct values
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {editing && (
@@ -339,6 +346,9 @@ function ReportRow({ report, onApprove, onReject, onCorrect, busyId, busyKind })
                               unit={meta ? meta.unit : ''}
                               editing={editing}
                               onChange={(value) => setDraft((current) => ({ ...current, [key]: value }))}
+                              kpiKey={key}
+                              evidence={report.evidence}
+                              corrected={(report.corrections || []).some((entry) => entry.key === key)}
                             />
                           );
                         })}

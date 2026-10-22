@@ -9,7 +9,8 @@ from app.api.deps import get_db, identity_label, require_auth
 from app.config import settings
 from app.models import ESGReport
 from app.services import rag
-from app.services.extraction import extract_esg_metrics, extract_pdf_text
+from app.services.evidence import build_evidence, evidence_is_captured
+from app.services.extraction import extract_esg_metrics, extract_pdf_pages
 from app.services.ipfs import pin_to_pinata
 from app.services.scoring import calculate_score
 
@@ -38,6 +39,8 @@ def serialize_report(r: ESGReport) -> dict:
         "corrections": r.corrections,
         "reviewed_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
         "timestamp": r.timestamp.isoformat() if r.timestamp else None,
+        "evidence": r.evidence,
+        "evidence_captured": evidence_is_captured(r.evidence),
     }
 
 
@@ -104,11 +107,16 @@ async def upload_report(
     # 1. Pin to IPFS (immutable original)
     cid = pin_to_pinata(file_bytes, file.filename)
 
-    # 2. Extract text using PyMuPDF
-    text = extract_pdf_text(file_bytes)
+    # 2. Extract text using PyMuPDF (page boundaries preserved for evidence)
+    pages = extract_pdf_pages(file_bytes)
+    text = "".join(page["text"] for page in pages)
 
     # 3. Extract KPIs via Groq/LangChain (fast path or RAG-assisted)
     metrics, extraction_mode = extract_report_metrics(text)
+
+    # 3b. Deterministic page/quote evidence for each non-zero KPI. Additive:
+    # the metrics and score are unchanged even when no evidence is found.
+    evidence = build_evidence(pages, metrics, source="pdf")
 
     # 4. Deterministic benchmark scoring
     breakdown = calculate_score(metrics, benchmark_xlsx=settings.benchmark_xlsx)
@@ -126,6 +134,7 @@ async def upload_report(
         submitted_by=identity_label(wallet),
         extraction_mode=extraction_mode,
         reporting_period=(reporting_period or "").strip() or None,
+        evidence=evidence,
     )
     db.add(report)
     db.commit()
@@ -141,6 +150,8 @@ async def upload_report(
         "extraction_mode": extraction_mode,
         "submitted_by": report.submitted_by,
         "reporting_period": report.reporting_period,
+        "evidence_captured": evidence_is_captured(evidence),
+        "evidence_kpis": evidence.get("kpis_with_evidence", 0),
     }
 
 
