@@ -119,7 +119,7 @@ export default function HomePage() {
           </div>
           <p className="mt-4 text-sm font-semibold text-slate-900">Structured Entry</p>
           <p className="mt-1 text-xs leading-relaxed text-slate-500">
-            Enter KPI values directly — same scoring and audit pipeline.
+            Enter KPI values directly — same scoring and audit process.
           </p>
         </Link>
 

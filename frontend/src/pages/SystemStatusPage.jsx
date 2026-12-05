@@ -219,11 +219,11 @@ export default function SystemStatusPage() {
               <AlertTriangle className="h-5 w-5" />
             </span>
             <div>
-              <p className="text-sm font-bold text-slate-800">Pipeline health</p>
+              <p className="text-sm font-bold text-slate-800">Audit queue</p>
               <p className="mt-1 text-xs leading-relaxed text-slate-500">
                 {s.counts.awaiting_audit > 0
                   ? `${s.counts.awaiting_audit} report(s) queued for audit — open the Audit Dashboard.`
-                  : 'No reports awaiting audit. The pipeline is idle.'}
+                  : 'No reports awaiting audit. The queue is idle.'}
               </p>
             </div>
           </div>

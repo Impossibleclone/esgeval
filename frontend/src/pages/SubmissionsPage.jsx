@@ -1,4 +1,4 @@
-// Submissions — full operator view of every report in the pipeline.
+// Submissions — full operator view of every report in the system.
 // Admins/auditors see everything; participants see only their own records
 // (server-side via `mine=true` — the API never leaks others' submissions).
 
@@ -97,7 +97,7 @@ export default function SubmissionsPage() {
         description={
           mine
             ? 'Everything you have submitted — status, score and provenance.'
-            : 'The whole pipeline, newest first — extraction, score, verdict, provenance.'
+            : 'Every submission, newest first — extraction, score, verdict, provenance.'
         }
       />
 

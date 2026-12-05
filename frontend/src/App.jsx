@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import SidebarLayout from './layouts/SidebarLayout';
 import PublicLayout from './layouts/PublicLayout';
+import LedgerLayout from './layouts/LedgerLayout';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import UploadPage from './pages/UploadPage';
@@ -51,8 +52,10 @@ function App() {
             <Route path="/verify/:reportId" element={<VerifyPage />} />
             <Route path="/receipt" element={<ReceiptPage />} />
             <Route path="/receipt/:reportId" element={<ReceiptPage />} />
-            {/* The ledger index is public at the API and was documented as
-                anonymous; keep the page outside the workspace gate too. */}
+          </Route>
+          {/* The ledger stays readable without an account, but signed-in users
+              get the normal workspace sidebar instead of the regulator shell. */}
+          <Route element={<LedgerLayout />}>
             <Route path="/history" element={<PublicHistoryPage />} />
           </Route>
           <Route element={<RequireAuth />}>

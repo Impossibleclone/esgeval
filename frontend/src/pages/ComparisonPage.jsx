@@ -1,4 +1,4 @@
-// Phase 2 — comparison & trends for investors/regulators.
+// Comparison & trends for investors/regulators.
 //
 // Two comparisons are shown separately and labelled honestly:
 //   * peer cohort: other verified companies with the same reporting period;

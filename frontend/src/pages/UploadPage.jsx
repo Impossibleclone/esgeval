@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  FileUp, Cloud, AlertCircle, Loader2, ArrowRight, Lock,
-  Sparkles, ChartBar, Fingerprint, Database, Layers,
+  FileUp, AlertCircle, Loader2, ArrowRight, Lock,
+  Sparkles, Layers,
 } from 'lucide-react';
 import { PageHeader, ScoreRing } from '../components/ui';
 import { scoreTone } from '../lib/score';
@@ -12,14 +12,6 @@ import { toUserMessage } from '../lib/errors';
 import { useAuth } from '../context/authContext';
 import { MAX_UPLOAD_MB } from '../lib/limits';
 import { ipfsUrl } from '../lib/ipfs';
-
-const PIPELINE = [
-  { icon: Cloud, title: 'Pin to IPFS', desc: 'The report PDF is content-addressed and pinned via Pinata to a permanent IPFS CID.' },
-  { icon: Sparkles, title: 'AI Extraction', desc: 'A Groq-hosted LLM reads the document and extracts all 39 ESG KPIs across the Environmental, Social and Governance pillars.' },
-  { icon: ChartBar, title: 'Benchmark Scoring', desc: 'A deterministic engine blends KPI quality with S&P 500 ESG industry percentiles (E 40% · S 30% · G 30%).' },
-  { icon: Fingerprint, title: 'Auditor Signature', desc: 'An auditor approves and signs the verdict with MetaMask — verified server-side by EIP-191.' },
-  { icon: Database, title: 'Immutable Commit', desc: 'CID, score and auditor are append-only on the ESGRegistry contract, public to anyone.' },
-];
 
 export default function UploadPage() {
   const { user } = useAuth();
@@ -103,164 +95,135 @@ export default function UploadPage() {
         description="Upload a sustainability PDF — pinned to IPFS, 39 KPIs extracted with AI."
       />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
-        {/* Left — upload form */}
-        <div className="lg:col-span-3">
-          <form onSubmit={handleSubmit} className="card overflow-hidden">
-            <div className="border-b border-slate-100 px-6 py-4">
-              <p className="text-sm font-semibold text-slate-900">Upload Sustainability Report</p>
-              <p className="mt-0.5 text-xs text-slate-500">PDF documents only · analysed instantly</p>
-            </div>
+      <div className="max-w-4xl">
+        <form onSubmit={handleSubmit} className="card overflow-hidden">
+          <div className="border-b border-slate-100 px-6 py-4">
+            <p className="text-sm font-semibold text-slate-900">Upload Sustainability Report</p>
+            <p className="mt-0.5 text-xs text-slate-500">PDF documents only · analysed instantly</p>
+          </div>
 
-            <div className="space-y-5 p-6">
-              {/* Company ID + reporting period */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Company identifier
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    autoFocus
-                    className="input-field"
-                    placeholder="e.g. AAPL, TSLA, NOVA"
-                    value={companyId}
-                    onChange={(e) => setCompanyId(e.target.value.toUpperCase())}
-                  />
-                  <p className="mt-1.5 text-[11px] text-slate-400">Used to store and query records on-chain.</p>
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Reporting period <span className="font-normal normal-case text-slate-400">· optional</span>
-                  </label>
-                  <input
-                    type="text"
-                    className="input-field"
-                    placeholder="e.g. FY2024, Q1 2025"
-                    value={reportingPeriod}
-                    onChange={(e) => setReportingPeriod(e.target.value)}
-                  />
-                  <p className="mt-1.5 text-[11px] text-slate-400">Recorded in the signed verdict manifest.</p>
-                </div>
-              </div>
-
-              {/* Dropzone */}
+          <div className="space-y-5 p-6">
+            {/* Company ID + reporting period */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Report document
+                  Company identifier
                 </label>
-                <div
-                  onDragEnter={handleDrag}
-                  onDragLeave={handleDrag}
-                  onDragOver={handleDrag}
-                  onDrop={handleDrop}
-                  className={`group relative flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-all ${
-                    dragActive
-                      ? 'border-emerald-500 bg-emerald-50/60'
-                      : file
-                        ? 'border-emerald-400 bg-emerald-50/40'
-                        : 'border-slate-200 bg-slate-50/50 hover:border-emerald-400 hover:bg-emerald-50/30'
-                  }`}
-                >
-                  <input
-                    type="file"
-                    accept="application/pdf"
-                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                    onChange={(e) => setFile(e.target.files[0])}
-                  />
-                  <div
-                    className={`mb-3 flex h-12 w-12 items-center justify-center rounded-2xl transition-colors ${
-                      file ? 'bg-emerald-100 text-emerald-600' : 'bg-white text-slate-400 ring-1 ring-slate-200 group-hover:text-emerald-500'
-                    }`}
-                  >
-                    <FileUp className="h-6 w-6" />
-                  </div>
-                  {file ? (
-                    <>
-                      <p className="text-sm font-semibold text-emerald-700">{file.name}</p>
-                      <p className="mt-0.5 text-xs text-slate-400">
-                        {(file.size / 1024 / 1024).toFixed(2)} MB · ready to process
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-sm text-slate-600">
-                        <span className="font-semibold text-emerald-600">Click to upload</span> or drag & drop
-                      </p>
-                      <p className="mt-1 text-xs text-slate-400">PDF up to {MAX_UPLOAD_MB} MB</p>
-                    </>
-                  )}
-                </div>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  className="input-field"
+                  placeholder="e.g. AAPL, TSLA, NOVA"
+                  value={companyId}
+                  onChange={(e) => setCompanyId(e.target.value.toUpperCase())}
+                />
+                <p className="mt-1.5 text-[11px] text-slate-400">Used to store and query records on-chain.</p>
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Reporting period <span className="font-normal normal-case text-slate-400">· optional</span>
+                </label>
+                <input
+                  type="text"
+                  className="input-field"
+                  placeholder="e.g. FY2024, Q1 2025"
+                  value={reportingPeriod}
+                  onChange={(e) => setReportingPeriod(e.target.value)}
+                />
+                <p className="mt-1.5 text-[11px] text-slate-400">Recorded in the signed verdict manifest.</p>
               </div>
             </div>
 
-            {/* Submit */}
-            <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-6 py-4">
-              {user ? (
-                <p className="text-[11px] text-slate-400">AI analysis + IPFS pin on submit</p>
-              ) : (
-                <p className="flex items-center gap-1.5 text-[11px] font-medium text-amber-600">
-                  <Lock className="h-3 w-3" /> Sign in with MetaMask (sidebar) to submit
-                </p>
-              )}
-              <button
-                type="submit"
-                disabled={status === 'uploading' || !file || !companyId || !user}
-                className="btn-primary disabled:opacity-60"
+            {/* Dropzone */}
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Report document
+              </label>
+              <div
+                onDragEnter={handleDrag}
+                onDragLeave={handleDrag}
+                onDragOver={handleDrag}
+                onDrop={handleDrop}
+                className={`group relative flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-all ${
+                  dragActive
+                    ? 'border-emerald-500 bg-emerald-50/60'
+                    : file
+                      ? 'border-emerald-400 bg-emerald-50/40'
+                      : 'border-slate-200 bg-slate-50/50 hover:border-emerald-400 hover:bg-emerald-50/30'
+                }`}
               >
-                {status === 'uploading' ? (
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  onChange={(e) => setFile(e.target.files[0])}
+                />
+                <div
+                  className={`mb-3 flex h-12 w-12 items-center justify-center rounded-2xl transition-colors ${
+                    file ? 'bg-emerald-100 text-emerald-600' : 'bg-white text-slate-400 ring-1 ring-slate-200 group-hover:text-emerald-500'
+                  }`}
+                >
+                  <FileUp className="h-6 w-6" />
+                </div>
+                {file ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" /> Analyzing…
+                    <p className="text-sm font-semibold text-emerald-700">{file.name}</p>
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      {(file.size / 1024 / 1024).toFixed(2)} MB · ready to process
+                    </p>
                   </>
                 ) : (
                   <>
-                    Process report <ArrowRight className="h-4 w-4" />
+                    <p className="text-sm text-slate-600">
+                      <span className="font-semibold text-emerald-600">Click to upload</span> or drag & drop
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">PDF up to {MAX_UPLOAD_MB} MB</p>
                   </>
                 )}
-              </button>
-            </div>
-          </form>
-
-          {/* Error */}
-          {status === 'error' && (
-            <div className="mt-6 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4">
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-500" />
-              <div>
-                <p className="text-sm font-semibold text-red-800">Processing failed</p>
-                <p className="mt-0.5 text-sm text-red-600">
-                  {errorMsg || 'Check the backend logs and ensure the Groq & Pinata API keys are configured in backend/.env.'}
-                </p>
               </div>
             </div>
-          )}
-        </div>
-
-        {/* Right — pipeline explainer */}
-        <div className="lg:col-span-2">
-          <div className="card p-6">
-            <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">The 5-phase pipeline</p>
-            <ol className="mt-5 space-y-5">
-              {PIPELINE.map(({ icon: Icon, title, desc }, i) => (
-                <li key={title} className="relative flex gap-4">
-                  <div className="flex flex-col items-center">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-500 ring-1 ring-inset ring-slate-200">
-                      <Icon className="h-4 w-4" />
-                    </div>
-                    {i < PIPELINE.length - 1 && <span className="mt-2 w-px flex-1 bg-slate-200" aria-hidden />}
-                  </div>
-                  <div className="pb-1">
-                    <p className="text-sm font-semibold text-slate-800">
-                      <span className="mr-1.5 text-xs font-bold text-emerald-500">{String(i + 1).padStart(2, '0')}</span>
-                      {title}
-                    </p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{desc}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
           </div>
-        </div>
+
+          {/* Submit */}
+          <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-6 py-4">
+            {user ? (
+              <p className="text-[11px] text-slate-400">AI analysis + IPFS pin on submit</p>
+            ) : (
+              <p className="flex items-center gap-1.5 text-[11px] font-medium text-amber-600">
+                <Lock className="h-3 w-3" /> Sign in with MetaMask (sidebar) to submit
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={status === 'uploading' || !file || !companyId || !user}
+              className="btn-primary disabled:opacity-60"
+            >
+              {status === 'uploading' ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" /> Analyzing…
+                </>
+              ) : (
+                <>
+                  Process report <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+
+        {/* Error */}
+        {status === 'error' && (
+          <div className="mt-6 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-500" />
+            <div>
+              <p className="text-sm font-semibold text-red-800">Processing failed</p>
+              <p className="mt-0.5 text-sm text-red-600">
+                {errorMsg || 'Check the backend logs and ensure the Groq & Pinata API keys are configured in backend/.env.'}
+              </p>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Results */}
@@ -274,7 +237,7 @@ export default function UploadPage() {
               <div>
                 <p className="text-sm font-bold text-slate-900">Analysis complete</p>
                 <p className="text-xs text-slate-500">
-                  {metricKeys.length} KPIs extracted · pipeline phases 1–3 finished · awaiting auditor sign-off
+                  {metricKeys.length} KPIs extracted · awaiting auditor sign-off
                 </p>
               </div>
             </div>

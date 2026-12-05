@@ -16,7 +16,7 @@ const STEPS = [
   { icon: FileText, title: 'Structured entry', desc: 'Enter the 39 ESG KPIs directly in the form — no PDF, no large IT system needed. Built for SMEs.' },
   { icon: Cloud, title: 'Immutable pin', desc: 'Your payload is serialized to JSON and pinned to IPFS as proof-of-existence, exactly like a PDF.' },
   { icon: Calculator, title: 'Same scoring engine', desc: 'Values run through the identical deterministic E/S/G benchmark engine that grades uploaded reports.' },
-  { icon: ShieldCheck, title: 'Audit pipeline', desc: 'The submission enters the normal audit queue and awaits a signed, on-chain final verdict.' },
+  { icon: ShieldCheck, title: 'Auditor review', desc: 'The submission enters the normal audit queue and awaits a signed, on-chain final verdict.' },
 ];
 
 const EMPTY_METRICS = Object.fromEntries(ALL_KEYS.map((k) => [k, '']));
