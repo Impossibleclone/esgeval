@@ -14,7 +14,7 @@ import PublicHistoryPage from './pages/PublicHistoryPage';
 import ComparisonPage from './pages/ComparisonPage';
 import VerifyPage from './pages/VerifyPage';
 import ReceiptPage from './pages/ReceiptPage';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider } from './context/AuthProvider';
 import { useAuth } from './context/authContext';
 
 // The app is login-first: every workspace route redirects to /login until a

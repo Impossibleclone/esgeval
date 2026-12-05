@@ -8,7 +8,7 @@
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
@@ -75,6 +75,27 @@ test('no screen renders a raw error object', () => {
       problems.push(`${rel}: reads a raw error message`);
     }
     if (/\balert\(/.test(source)) problems.push(`${rel}: uses alert()`);
+  }
+  assert.deepEqual(problems, [], problems.join('\n'));
+});
+
+test('no two modules share a case-insensitive basename in one directory', () => {
+  // Vite's resolver is case-insensitive on Windows. `AuthContext.jsx` next to
+  // `authContext.js` made an extensionless import of `./context/AuthContext`
+  // resolve to the wrong file there, while Linux resolved it correctly. This
+  // guard fails on Linux CI before the bug can reach a Windows machine.
+  const groups = new Map();
+  for (const file of files) {
+    const key = `${dirname(file).toLowerCase()}::${basename(file, extname(file)).toLowerCase()}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(file);
+  }
+
+  const problems = [];
+  for (const group of groups.values()) {
+    if (group.length > 1) {
+      problems.push(group.map((file) => relative(SRC, file)).join(' vs '));
+    }
   }
   assert.deepEqual(problems, [], problems.join('\n'));
 });

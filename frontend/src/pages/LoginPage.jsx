@@ -11,7 +11,7 @@
 import { useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import {
-  Leaf, Loader2, Wallet, Lock, Shuffle, KeyRound, UserPlus, ArrowLeft,
+  Leaf, Loader2, Wallet, KeyRound, UserPlus, ArrowLeft,
 } from 'lucide-react';
 import { useAuth } from '../context/authContext';
 import { toUserMessage } from '../lib/errors';
@@ -120,10 +120,6 @@ export default function LoginPage() {
 
           {method === 'wallet' ? (
             <>
-              <p className="mt-4 text-sm leading-relaxed text-slate-500">
-                Sign a one-time challenge with MetaMask. Your role is applied
-                automatically.
-              </p>
 
               <button
                 onClick={handleWalletLogin}
@@ -139,11 +135,6 @@ export default function LoginPage() {
                   {error}
                 </p>
               )}
-
-              <p className="mt-4 rounded-xl bg-indigo-50/70 px-3 py-2.5 text-[11px] leading-relaxed text-indigo-700">
-                <span className="font-semibold">Auditors and admins approve with their wallet</span> —
-                that signature is what the blockchain attests to. Username accounts can't approve.
-              </p>
             </>
           ) : mode === 'login' ? (
             <>
@@ -253,21 +244,7 @@ export default function LoginPage() {
               </button>
             </>
           )}
-
-          <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3 text-[11px] leading-relaxed text-slate-500">
-            <span className="font-semibold text-slate-700">Admin</span> ·{' '}
-            <span className="font-semibold text-slate-700">Auditor</span> ·{' '}
-            <span className="font-semibold text-slate-700">Participant</span> — an admin
-            assigns your role in <span className="font-semibold text-slate-700">Users &amp; Roles</span>.
-          </div>
         </div>
-
-        <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
-          <Shuffle className="h-3 w-3" />
-          Your wallet only signs messages — the app never holds your private key.
-          <Lock className="ml-2 h-3 w-3" />
-          Roles are enforced by the backend.
-        </p>
       </div>
     </div>
   );

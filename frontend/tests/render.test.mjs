@@ -131,6 +131,30 @@ for (const screen of SCREENS) {
   }
 }
 
+test('the login page does not advertise role assignment copy', async () => {
+  const { default: LoginPage } = await vite.ssrLoadModule('/src/pages/LoginPage.jsx');
+  const { AuthContext } = await vite.ssrLoadModule('/src/context/authContext.js');
+  const value = {
+    user: null,
+    checked: true,
+    roleMeta: null,
+    login: async () => {},
+    loginWithPassword: async () => {},
+    registerAccount: async () => {},
+    logout: () => {},
+  };
+  const html = renderToString(
+    createElement(
+      AuthContext.Provider,
+      { value },
+      createElement(MemoryRouter, null, createElement(LoginPage)),
+    ),
+  );
+
+  assert.ok(html.includes('Sign in to the workspace'), 'login page did not render');
+  assert.ok(!html.includes('assigns your role'), 'removed role copy is still rendered');
+});
+
 test('the error boundary shows a fallback instead of a blank page', async () => {
   const { default: ErrorBoundary } = await vite.ssrLoadModule(
     '/src/components/ErrorBoundary.jsx',
